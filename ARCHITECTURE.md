@@ -1296,3 +1296,47 @@ TypeScript 7 — the native compiler — is `latest`, but `typescript-eslint` su
 TypeScript 6 is at beta. Forcing 7 would leave a type-aware linter running against an
 unsupported compiler, defeating the boundary enforcement of §3.2. Revisit when
 `typescript-eslint` supports the native compiler.
+
+### Milestone 5
+
+> **ADR-13 — Frame time is the interval between frame starts, not the orchestrator bracket**
+> **Why:** The probe originally measured `beginFrame → endFrame`, which brackets only the
+> orchestrator. The effect composer renders afterwards at `useFrame` priority 1, so the entire
+> scene render, all post-processing and the wait for vsync fell outside the measurement.
+> **How it was found:** running it. The overlay reported 0.20 ms frames and 5000 FPS on a scene
+> demonstrably doing real work — it was timing application logic and calling it the frame.
+> **Alternatives:** (a) Close the frame from a second `useFrame` at priority 2, after the
+> composer. (b) Measure the interval between successive `beginFrame` calls.
+> **Trade-offs:** (a) is precise but adds a second subscriber whose ordering relative to the
+> composer is exactly the implicit dependency ADR-4 exists to remove. (b) attributes the whole
+> cycle — including vsync wait — to the frame, which is arguably _more_ correct: it is what the
+> user perceives.
+> **Decision:** (b). Stage brackets still measure system CPU separately, so the two questions —
+> "how long is a frame" and "where does application time go" — stay independently answerable.
+
+> **ADR-14 — A metric registry, not an overlay that reads subsystems**
+> **Why:** The developer overlay must grow with every milestone: inference latency (M6), gesture
+> confidence (M7), selected part (M10), door and wheel state (M11–13).
+> **Alternatives:** (a) The overlay reads each subsystem directly. (b) Subsystems register
+> metric providers; the overlay renders whatever is registered.
+> **Trade-offs:** (a) means every milestone edits the overlay, and — fatally — `ui/` would need
+> import paths into `perception/` and `gestures/`, which the layer graph forbids. (b) costs one
+> small registry.
+> **Decision:** (b). The registry lives in `utils/`, so any layer can publish without violating
+> the layer graph, and ordering slots are spaced (10, 20, 30…) so a new provider inserts between
+> existing ones without renumbering. Adding a metric never touches the overlay.
+
+**`environment` added to the frame order.** GPU-animated effects need elapsed time. Rather than
+let each call `useFrame` — scattering the ordering contract and letting two effects observe
+different times within one frame — a single `EnvironmentClock` writes every time-driven uniform.
+Ambient motes use it now; hologram scanlines and materialization progress will in Milestone 9.
+
+**Deviation — fog is exponential, not raymarched.** FR-CAM-4 asks for volumetric fog.
+Raymarching the depth buffer at 1080p is not affordable inside B-2's 8 ms alongside a reflection
+pass, a shadow pass and four post effects, and would consume budget Milestones 9–13 need.
+`fogExp2` plus the lit mote field delivers the depth cue at effectively zero cost. Recorded as a
+deliberate trade, not an oversight; true volumetrics would need their own budget negotiation.
+
+**Deferral — Leva (T-5.12) moved to Milestone 7.** Its purpose is tuning gesture thresholds,
+which do not exist yet, and the developer overlay now covers diagnostics. Adding a dependency
+with no current consumer would contradict "avoid unnecessary dependencies".

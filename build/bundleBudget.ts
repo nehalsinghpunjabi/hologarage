@@ -24,7 +24,39 @@ function budgetFor(chunkName: string, isEntry: boolean): { label: string; budget
   return null;
 }
 
-export function bundleBudget(): Plugin {
+/**
+ * Attributes a module to its owning npm package, or to the application.
+ *
+ * PERFORMANCE_BUDGET §15 lists "audit every dependency" as the first optimization step for
+ * B-18. Doing that requires knowing which package is actually costing what, and a treemap is
+ * awkward to read from a terminal — so the breakdown is printed alongside the budget it informs.
+ */
+function packageOf(moduleId: string): string {
+  const marker = moduleId.lastIndexOf('node_modules/');
+  if (marker === -1) return '(application)';
+
+  const segments = moduleId.slice(marker + 'node_modules/'.length).split('/');
+  const [first, second] = segments;
+  if (first === undefined) return '(unknown)';
+  return first.startsWith('@') && second !== undefined ? `${first}/${second}` : first;
+}
+
+function reportPackages(
+  chunk: { modules: Record<string, { renderedLength: number }> },
+  log: (message: string) => void,
+): void {
+  const totals = new Map<string, number>();
+  for (const [moduleId, module] of Object.entries(chunk.modules)) {
+    const name = packageOf(moduleId);
+    totals.set(name, (totals.get(name) ?? 0) + module.renderedLength);
+  }
+
+  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+  const lines = ranked.map(([name, bytes]) => `  ${formatKiB(bytes).padStart(11)}  ${name}`);
+  log(`Largest contributors, minified pre-gzip\n${lines.join('\n')}`);
+}
+
+export function bundleBudget({ verbose = false }: { verbose?: boolean } = {}): Plugin {
   return {
     name: 'hologarage:bundle-budget',
     apply: 'build',
@@ -61,6 +93,15 @@ export function bundleBudget(): Plugin {
 
       if (report.length > 0) {
         this.info(`B-18 bundle budget (gzipped)\n${report.join('\n')}`);
+      }
+      if (verbose) {
+        for (const item of Object.values(bundle)) {
+          if (item.type === 'chunk' && item.isEntry) {
+            reportPackages(item, (line) => {
+              this.info(line);
+            });
+          }
+        }
       }
       for (const warning of warnings) {
         this.warn(warning);

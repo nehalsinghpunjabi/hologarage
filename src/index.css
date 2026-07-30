@@ -240,3 +240,167 @@ body {
   font-size: 0.82rem;
   color: var(--text-dim);
 }
+
+/* --- Scene canvas --------------------------------------------------------------------- */
+
+.scene-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+/* --- Developer overlay ---------------------------------------------------------------- */
+/* Development only. The module is eliminated from production builds entirely, so these rules
+   cost 1 KB of CSS that ships but never matches. Splitting them into a separate dev-only
+   stylesheet would add a build path for less than a kilobyte. */
+
+.devoverlay {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 10;
+  width: 292px;
+  max-height: calc(100% - 40px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(6, 11, 20, 0.9);
+  backdrop-filter: blur(12px);
+  font-family: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 0.72rem;
+}
+
+.devoverlay__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 9px 12px;
+  font: inherit;
+  color: var(--text-dim);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.devoverlay--collapsed .devoverlay__header {
+  border-bottom: 0;
+}
+
+.devoverlay__title {
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.devoverlay__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.devoverlay__badge {
+  min-width: 17px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  text-align: center;
+  color: #05070c;
+}
+
+.devoverlay__badge--warning {
+  background: var(--warning);
+}
+
+.devoverlay__badge--failure {
+  background: var(--critical);
+}
+
+.devoverlay__chevron {
+  width: 12px;
+  text-align: center;
+  color: var(--text-dim);
+}
+
+.devoverlay__body {
+  overflow-y: auto;
+  padding: 4px 0 8px;
+}
+
+.devoverlay__empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--text-dim);
+}
+
+.devgroup {
+  padding: 8px 12px 4px;
+}
+
+.devgroup__title {
+  margin: 0 0 6px;
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  opacity: 0.72;
+}
+
+.devgroup__list {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 10px;
+}
+
+.devmetric {
+  display: contents;
+}
+
+.devmetric__label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.devmetric__status {
+  font-size: 0.6rem;
+  color: var(--idle-dot);
+}
+
+.devmetric--ok .devmetric__status {
+  color: var(--ok);
+}
+
+.devmetric--warning .devmetric__status {
+  color: var(--warning);
+}
+
+.devmetric--failure .devmetric__status {
+  color: var(--critical);
+}
+
+.devmetric__value {
+  margin: 0;
+  text-align: right;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.devmetric--warning .devmetric__value {
+  color: var(--warning);
+}
+
+.devmetric--failure .devmetric__value {
+  color: var(--critical);
+}
+
+.devmetric__detail {
+  grid-column: 1 / -1;
+  margin: 0 0 5px 15px;
+  font-size: 0.64rem;
+  color: #5c6c86;
+}

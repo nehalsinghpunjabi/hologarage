@@ -11,13 +11,28 @@ import type { CapabilityId, CapabilityReport, CapabilityResult } from '../types/
  */
 
 /**
- * A minimal WebAssembly module whose function returns a `v128`, using the SIMD prefix opcode
- * `0xfd`. `WebAssembly.validate` rejects it on engines without SIMD support. This is the
- * standard detection technique — there is no feature flag to query.
+ * A minimal WebAssembly module that uses a SIMD opcode. `WebAssembly.validate` rejects it on
+ * engines without SIMD support; there is no feature flag to query, so this is the standard
+ * detection technique.
+ *
+ * The module is a single function `() -> v128` whose body is `i32.const 0; i8x16.splat; end` —
+ * `i8x16.splat` (`0xfd 0x0f`) consumes the i32 and leaves a `v128` on the stack, matching the
+ * declared result type.
+ *
+ * The body must leave that value in place. An earlier version of this probe included a `drop`
+ * (`0x1a`) before `end`, which emptied the stack against a declared `v128` return and made the
+ * module **invalid on every engine** — so the probe reported "no SIMD" universally and the
+ * capability gate blocked the application on hardware that supported it perfectly well. Verified
+ * against a non-SIMD control module of the same shape, which validates true.
+ *
+ *   magic + version      00 61 73 6d 01 00 00 00
+ *   type section         01 05 01 60 00 01 7b      1 type: () -> v128
+ *   function section     03 02 01 00               1 function, type 0
+ *   code section         0a 08 01 06 00 41 00 fd 0f 0b
  */
 const WASM_SIMD_PROBE = new Uint8Array([
   0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7b, 0x03,
-  0x02, 0x01, 0x00, 0x0a, 0x0a, 0x01, 0x08, 0x00, 0x41, 0x00, 0xfd, 0x0f, 0x1a, 0x0b,
+  0x02, 0x01, 0x00, 0x0a, 0x08, 0x01, 0x06, 0x00, 0x41, 0x00, 0xfd, 0x0f, 0x0b,
 ]);
 
 const SOFTWARE_RENDERER_PATTERN = /swiftshader|llvmpipe|software|basic render/i;

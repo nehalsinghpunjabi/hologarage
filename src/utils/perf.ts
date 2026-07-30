@@ -117,7 +117,8 @@ class RecordingPerfProbe implements PerfProbe {
 
   readonly #stageP90 = new Float64Array(STAGE_COUNT);
 
-  #frameStart = 0;
+  /** Start of the previous frame. -1 until the first frame establishes a baseline. */
+  #lastFrameStart = -1;
   #spikes = 0;
   #lastRecompute = 0;
 
@@ -132,19 +133,33 @@ class RecordingPerfProbe implements PerfProbe {
     stageP90: this.#stageP90,
   };
 
+  /**
+   * Frame time is the interval between successive frame starts, **not** the span from
+   * `beginFrame` to `endFrame`.
+   *
+   * This distinction is the whole budget. The orchestrator runs at `useFrame` priority 0 and the
+   * effect composer renders afterwards at priority 1, so everything between `endFrame` and the
+   * next `beginFrame` — the entire scene render, all post-processing, and the wait for vsync —
+   * falls outside the bracket. Measuring the bracket reported 0.2 ms frames and 5000 FPS on a
+   * scene that was demonstrably doing real work: it was timing the application logic and calling
+   * it the frame.
+   *
+   * The interval captures the whole cycle and matches what a user perceives.
+   */
   beginFrame(now: Milliseconds): void {
-    this.#frameStart = now;
+    if (this.#lastFrameStart >= 0) {
+      const interval = now - this.#lastFrameStart;
+      this.#frames[this.#frameWrite] = interval;
+      this.#frameWrite = (this.#frameWrite + 1) % PERF_SAMPLING.ringCapacity;
+      if (this.#frameCount < PERF_SAMPLING.ringCapacity) this.#frameCount++;
+      if (interval > FRAME_SPIKE_MS) this.#spikes++;
+    }
+    this.#lastFrameStart = now;
     this.#stageAccum.fill(0);
   }
 
+  /** Closes per-stage accumulation for the frame and refreshes percentiles on schedule. */
   endFrame(now: Milliseconds): void {
-    const duration = now - this.#frameStart;
-
-    this.#frames[this.#frameWrite] = duration;
-    this.#frameWrite = (this.#frameWrite + 1) % PERF_SAMPLING.ringCapacity;
-    if (this.#frameCount < PERF_SAMPLING.ringCapacity) this.#frameCount++;
-    if (duration > FRAME_SPIKE_MS) this.#spikes++;
-
     for (let stage = 0; stage < STAGE_COUNT; stage++) {
       this.#stages[stage * STAGE_RING_CAPACITY + this.#stageWrite] = this.#stageAccum[stage]!;
     }
@@ -175,6 +190,7 @@ class RecordingPerfProbe implements PerfProbe {
     this.#stageWrite = 0;
     this.#stageCount = 0;
     this.#spikes = 0;
+    this.#lastFrameStart = -1;
     this.#frames.fill(0);
     this.#stages.fill(0);
     this.#stageP90.fill(0);

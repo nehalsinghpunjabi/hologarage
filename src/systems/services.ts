@@ -1,33 +1,33 @@
 import { probeCapabilities } from '../utils/capabilities';
 import { DisposalRegistry } from '../utils/disposal';
+import { MetricRegistry } from '../utils/metrics';
 import { createPerfProbe, type PerfProbe } from '../utils/perf';
 import type { CapabilityReport } from '../types/session';
+import { EnvironmentClock } from './EnvironmentClock';
+import { FrameOrchestrator } from './FrameOrchestrator';
+import { QualityController } from './QualityController';
+import { TelemetrySystem } from './TelemetrySystem';
 
 /**
- * The composition root (ARCHITECTURE.md §5.4).
+ * The composition root (ARCHITECTURE.md §5.4, ADR-12).
  *
  * ## Why a container rather than module singletons
  *
- * Systems are plain classes with `init` / `update(dt)` / `dispose`, constructed once and held
- * here. They are not hooks and not components, so their lifetime is independent of React
+ * Systems are plain classes with `update(dt)` and a lifetime independent of React
  * reconciliation — a controller midway through an animation must not be destroyed and rebuilt
  * because a parent re-rendered.
  *
- * Dependencies are passed as ordinary constructor arguments. There are no decorators, no
- * reflection, and no string tokens: the container is a plain object built by a plain function.
- * That is enough to get the two properties that matter — every system's dependencies are
- * visible in its signature, and a test can construct one with fakes — without importing a
- * framework to achieve them.
+ * Dependencies are ordinary constructor arguments. No decorators, no reflection, no string
+ * tokens: every system's dependencies are visible in its signature, and a test can construct one
+ * with fakes. Module-level singletons were rejected because they cannot be disposed, cannot be
+ * substituted, and make construction order implicit.
  *
- * The alternative, module-level singletons (`import { perfProbe } from '...'`), was rejected:
- * singletons cannot be disposed, cannot be substituted in tests, and make construction order
- * implicit and unobservable.
+ * ## What is built here and what is not
  *
- * ## Growth
- *
- * Later milestones extend `AppServices` in place: the tracking source (M6), gesture evaluator
- * (M7), vehicle loader (M8), controllers (M11–M13), audio engine (M9). Each is constructed
- * here, registered with the disposal registry at construction, and torn down in reverse order.
+ * Services that need no renderer are built here. Systems that require the WebGL context or a
+ * scene node — `RenderStatsSystem`, `CameraDriftSystem` — are constructed inside the scene where
+ * those exist, and register themselves into the orchestrator. The orchestrator's ordered list is
+ * what keeps their execution order deterministic regardless of where they were created.
  */
 export interface AppServices {
   /** Frame instrumentation. A no-op implementation in production builds. */
@@ -36,6 +36,12 @@ export interface AppServices {
   readonly disposal: DisposalRegistry;
   /** Platform probe results, resolved once at startup. */
   readonly capabilities: CapabilityReport;
+  /** Developer-overlay metric sources. Providers register; the overlay renders what it finds. */
+  readonly metrics: MetricRegistry;
+  /** The single owner of the frame loop (ADR-4). */
+  readonly orchestrator: FrameOrchestrator;
+  /** Shared clock for GPU-animated environment uniforms. */
+  readonly environmentClock: EnvironmentClock;
   dispose: () => void;
 }
 
@@ -51,10 +57,26 @@ export function createAppServices(): AppServices {
     perf.reset();
   }, 'perfProbe');
 
+  const metrics = new MetricRegistry();
+  const orchestrator = new FrameOrchestrator(perf);
+  const environmentClock = new EnvironmentClock();
+
+  /* Systems with no renderer dependency are registered here so they exist from the first frame
+     rather than waiting for the scene to mount. */
+  disposal.addFn(orchestrator.register(new QualityController(perf)), 'qualityController');
+  disposal.addFn(orchestrator.register(new TelemetrySystem(perf)), 'telemetrySystem');
+  disposal.addFn(orchestrator.register(environmentClock), 'environmentClock');
+  disposal.addFn(() => {
+    orchestrator.stop();
+  }, 'orchestrator');
+
   return {
     perf,
     disposal,
     capabilities,
+    metrics,
+    orchestrator,
+    environmentClock,
     dispose: () => {
       const failures = disposal.dispose();
       for (const failure of failures) {

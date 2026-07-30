@@ -1,16 +1,29 @@
+import { APP_CONFIG } from './config/app.config';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ServicesProvider } from './hooks/services';
+import { SceneRoot } from './scene/SceneRoot';
 import { BootStatus } from './ui/BootStatus';
 import { CapabilityGate } from './ui/CapabilityGate';
+import { DevOverlay } from './ui/DevOverlay';
 import { FaultList } from './ui/FaultList';
 
 /**
  * Application shell.
  *
- * The nesting encodes ARCHITECTURE.md §14.3: the scene and the overlay are wrapped in separate
- * boundaries so a failure in one cannot remove the other. The 3D canvas mounts inside the
- * `scene` boundary in Milestone 5; the overlay boundary already holds the real diagnostics
- * surface.
+ * The nesting encodes ARCHITECTURE.md §14.3: the scene and the overlay sit in separate error
+ * boundaries so a failure in one cannot remove the other. A crash while rendering HUD text must
+ * not take down the scene, and a scene failure must not remove the diagnostics that would
+ * explain it.
+ *
+ * The developer overlay is gated on `__DEV__` **first**, then on the config toggle. The order
+ * matters and is not stylistic: `__DEV__` is a Vite `define` replaced with the literal `false`
+ * in production, so the whole expression folds away, `DevOverlay` becomes unreferenced, and the
+ * bundler drops the module and everything it imports.
+ *
+ * Gating on `APP_CONFIG.showDevOverlay` alone does **not** work. A property access on an
+ * imported object is not something the minifier will constant-fold, so the overlay shipped in
+ * the production bundle — verified by finding its strings in `dist/`. The config flag remains
+ * the single developer-facing toggle; `__DEV__` is what makes the removal real.
  */
 export function App() {
   return (
@@ -18,8 +31,7 @@ export function App() {
       <CapabilityGate>
         <main className="app">
           <ErrorBoundary name="Scene">
-            {/* Milestone 5 mounts the R3F canvas here. */}
-            <div className="scene-slot" aria-hidden="true" />
+            <SceneRoot />
           </ErrorBoundary>
 
           <ErrorBoundary name="Overlay">
@@ -28,6 +40,12 @@ export function App() {
               <FaultList />
             </div>
           </ErrorBoundary>
+
+          {__DEV__ && APP_CONFIG.showDevOverlay && (
+            <ErrorBoundary name="Diagnostics">
+              <DevOverlay />
+            </ErrorBoundary>
+          )}
         </main>
       </CapabilityGate>
     </ServicesProvider>

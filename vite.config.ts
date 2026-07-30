@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
   const isAnalyze = mode === 'analyze';
   const instrumented = mode !== 'production';
 
-  const plugins: PluginOption[] = [react(), bundleBudget()];
+  const plugins: PluginOption[] = [react(), bundleBudget({ verbose: isAnalyze })];
 
   if (isAnalyze) {
     /* `rollup-plugin-visualizer` is typed against its own Rollup version, which does not

@@ -76,6 +76,13 @@ describe('PerfProbe', () => {
       probe.endFrame(now);
     }
 
+    /* A frame's duration is the interval to the *next* frame's start, so the last spike is not
+       recorded until the following frame begins — and the count is only published on the next
+       1 Hz recompute after that. This tail of ordinary frames forces both to happen, which is
+       what makes the assertion deterministic rather than dependent on where the recompute
+       boundary happened to fall. */
+    recordFrames(probe, 10, 120, now);
+
     expect(probe.snapshot().spikes).toBe(3);
   });
 
