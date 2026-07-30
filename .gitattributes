@@ -1,0 +1,25 @@
+# Normalize line endings to LF in the repository and on checkout.
+#
+# Prettier is configured with `endOfLine: "lf"`. Without this, Git's autocrlf conversion would
+# check out CRLF on Windows and `npm run format:check` would fail on a fresh clone — the
+# formatter and the VCS would be enforcing opposite conventions.
+* text=auto eol=lf
+
+# Binary assets: never converted, never diffed as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.glb binary
+*.gltf binary
+*.bin binary
+*.hdr binary
+*.ktx2 binary
+*.wasm binary
+*.task binary
+*.mp3 binary
+*.ogg binary
+*.wav binary

@@ -1,0 +1,242 @@
+/*
+ * Foundation styling.
+ *
+ * Restrained on purpose (FR-HUD-6): thin strokes, monospace numerics, a single blue accent,
+ * generous negative space. The visual language for the HUD proper is established in Milestone
+ * 14; this is the shared substrate it builds on.
+ */
+
+:root {
+  --bg: #05070c;
+  --surface: rgba(14, 22, 36, 0.82);
+  --border: rgba(96, 165, 250, 0.22);
+  --text: #dbe6f5;
+  --text-dim: #7a8ba6;
+  --accent: #60a5fa;
+  --ok: #34d399;
+  --warning: #fbbf24;
+  --critical: #f87171;
+  --idle-dot: #475569;
+
+  color-scheme: dark;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background:
+    radial-gradient(circle at 50% 12%, rgba(37, 99, 235, 0.14), transparent 58%), var(--bg);
+}
+
+.app {
+  position: relative;
+  height: 100%;
+}
+
+.scene-slot {
+  position: absolute;
+  inset: 0;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  /* FR-HUD-5: the overlay must never occlude the vehicle's central region. */
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.overlay > * {
+  pointer-events: auto;
+}
+
+.gate {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: 24px;
+}
+
+/* --- Panel -------------------------------------------------------------------------- */
+
+.panel {
+  min-width: 280px;
+  max-width: 560px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  backdrop-filter: blur(10px);
+}
+
+.panel--warning {
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+.panel--critical {
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.panel__title {
+  margin: 0 0 10px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* --- Status ------------------------------------------------------------------------- */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+.status__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--idle-dot);
+}
+
+.status__dot--ok {
+  background: var(--ok);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
+}
+
+.status__dot--pending {
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(96, 165, 250, 0.5);
+}
+
+.status__dot--warning {
+  background: var(--warning);
+}
+
+.status__dot--critical {
+  background: var(--critical);
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.5);
+}
+
+/* --- Readout ------------------------------------------------------------------------ */
+
+.readouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 18px;
+}
+
+.readout {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8rem;
+}
+
+.readout__label {
+  color: var(--text-dim);
+}
+
+.readout__value--mono {
+  font-family: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Faults ------------------------------------------------------------------------- */
+
+.faults,
+.gate__list,
+.optional-caps__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.faults__detail,
+.gate__detail,
+.optional-caps__note {
+  margin: 4px 0 0 15px;
+  font-size: 0.76rem;
+  color: var(--text-dim);
+}
+
+.faults__retry {
+  margin: 6px 0 0 15px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.faults__retry:hover {
+  border-color: var(--accent);
+}
+
+.gate__lede {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-dim);
+}
+
+.optional-caps__title {
+  margin: 0 0 6px;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+/* --- Error boundary ----------------------------------------------------------------- */
+
+.boundary-fallback {
+  padding: 16px 18px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.boundary-fallback h2 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+
+.boundary-fallback p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}

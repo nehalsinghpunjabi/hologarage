@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+build-output/
+
+# Vite / bundler caches
+.vite/
+.rollup.cache/
+*.tsbuildinfo
+
+# Test and coverage output
+coverage/
+.vitest/
+
+# Performance artefacts (generated, not source of truth)
+stats.html
+perf-report.json
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor settings
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local environment overrides
+.env
+.env.local
+.env.*.local
+
+# Large vendored binaries are committed deliberately (OD-2); nothing here excludes
+# public/models. If that changes, note it in KNOWN_LIMITATIONS.md.
