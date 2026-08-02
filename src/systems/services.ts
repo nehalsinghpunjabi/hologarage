@@ -7,6 +7,11 @@ import { EnvironmentClock } from './EnvironmentClock';
 import { FrameOrchestrator } from './FrameOrchestrator';
 import { QualityController } from './QualityController';
 import { TelemetrySystem } from './TelemetrySystem';
+import { TrackingRuntime } from '../perception/TrackingRuntime';
+import { createTrackingSignals } from '../perception/TrackingSignals';
+import { GestureSystem } from '../gestures/GestureSystem';
+import { IntentSystem } from '../intent/IntentSystem';
+import { createGestureMetricProvider } from './gestureMetrics';
 
 /**
  * The composition root (ARCHITECTURE.md §5.4, ADR-12).
@@ -42,6 +47,11 @@ export interface AppServices {
   readonly orchestrator: FrameOrchestrator;
   /** Shared clock for GPU-animated environment uniforms. */
   readonly environmentClock: EnvironmentClock;
+  readonly tracking: TrackingRuntime;
+  /** Gesture evaluation for every tracked hand (FR-GST-1..9). */
+  readonly gestures: GestureSystem;
+  /** The seam between recognition and behaviour (ARCHITECTURE.md §1.2). */
+  readonly intents: IntentSystem;
   dispose: () => void;
 }
 
@@ -60,15 +70,35 @@ export function createAppServices(): AppServices {
   const metrics = new MetricRegistry();
   const orchestrator = new FrameOrchestrator(perf);
   const environmentClock = new EnvironmentClock();
+  const trackingSignals = createTrackingSignals();
+  const tracking = new TrackingRuntime(orchestrator, trackingSignals);
+
+  /* The gesture pipeline is registered at startup even though perception attaches later: the
+     orchestrator's ordered list, not construction order, decides execution order (ADR-4), and
+     `GestureSystem` reads hands through the runtime so it simply sees none until a stream opens. */
+  const gestures = new GestureSystem(tracking);
+  const intents = new IntentSystem(gestures);
 
   /* Systems with no renderer dependency are registered here so they exist from the first frame
      rather than waiting for the scene to mount. */
   disposal.addFn(orchestrator.register(new QualityController(perf)), 'qualityController');
-  disposal.addFn(orchestrator.register(new TelemetrySystem(perf)), 'telemetrySystem');
+  disposal.addFn(
+    orchestrator.register(new TelemetrySystem(perf, trackingSignals)),
+    'telemetrySystem',
+  );
+  disposal.addFn(orchestrator.register(gestures), 'gestureSystem');
+  disposal.addFn(orchestrator.register(intents), 'intentSystem');
+  disposal.addFn(
+    metrics.register(createGestureMetricProvider(gestures, intents, trackingSignals)),
+    'gestureMetrics',
+  );
   disposal.addFn(orchestrator.register(environmentClock), 'environmentClock');
   disposal.addFn(() => {
     orchestrator.stop();
   }, 'orchestrator');
+  disposal.addFn(() => {
+    tracking.dispose();
+  }, 'trackingRuntime');
 
   return {
     perf,
@@ -77,6 +107,9 @@ export function createAppServices(): AppServices {
     metrics,
     orchestrator,
     environmentClock,
+    tracking,
+    gestures,
+    intents,
     dispose: () => {
       const failures = disposal.dispose();
       for (const failure of failures) {

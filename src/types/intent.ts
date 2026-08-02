@@ -30,3 +30,33 @@ export type Intent =
   | { readonly type: 'SPIN_WHEEL'; readonly wheel: WheelId; readonly angularVelocity: number };
 
 export type IntentType = Intent['type'];
+
+/**
+ * Writable variants of each union member, for pooling.
+ *
+ * Intents are recycled rather than allocated per frame (NFR-PRF-2, B-14), which means the queue
+ * must be able to refill an existing object's fields. Consumers still receive the readonly
+ * `Intent` type, so nothing downstream can mutate a queued command.
+ *
+ * The conditional type is distributive: it maps over each union member individually rather than
+ * collapsing them into one wide record, so `SPAWN_VEHICLE` never gains a `door` field.
+ */
+/**
+ * Strips `readonly` one level into object-valued fields as well as at the top.
+ *
+ * `GRAB_UPDATE` carries a `Vec3Like` and a `QuatLike`, whose components are themselves readonly.
+ * A shallow mapping would produce an intent whose vectors could not be refilled — so the pool
+ * would be forced to allocate a fresh vector per emit, defeating the point.
+ */
+type Writable<T> = {
+  -readonly [K in keyof T]: T[K] extends object ? { -readonly [P in keyof T[K]]: T[K][P] } : T[K];
+};
+
+export type MutableIntent = Intent extends infer Member
+  ? Member extends Intent
+    ? Writable<Member>
+    : never
+  : never;
+
+/** The writable variant carrying a specific discriminant. */
+export type MutableIntentOf<K extends IntentType> = Extract<MutableIntent, { type: K }>;

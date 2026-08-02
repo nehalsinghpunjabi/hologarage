@@ -63,7 +63,14 @@ const restrictedZones = Object.entries(LAYER_IMPORTS).map(([layer, allowed]) => 
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'stats.html', '.vite/**'],
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'coverage/**',
+      'stats.html',
+      '.vite/**',
+      'public/mediapipe/**',
+    ],
   },
 
   js.configs.recommended,
@@ -142,7 +149,7 @@ export default tseslint.config(
   /* Build tooling runs in Node and is not part of the layered application graph. It is typed
      by tsconfig.node.json, which the app's project service does not cover. */
   {
-    files: ['vite.config.ts', 'vitest.config.ts', 'build/**/*.ts'],
+    files: ['vite.config.ts', 'vitest.config.ts', 'vitest.bench.config.ts', 'build/**/*.ts'],
     languageOptions: {
       globals: globals.node,
       parserOptions: {

@@ -15,8 +15,18 @@ export type GestureId =
 /**
  * Discrete gestures are edge-triggered — they fire once on entry. Continuous gestures are
  * level-driven — they publish a value every frame while held (FR-REC-7).
+ *
+ * A **channel** is a continuously measured signal that never competes for the active slot.
+ * Wrist roll is the motivating case: it is orthogonal to hand shape — you can roll your wrist
+ * while making any pose — and its confidence expresses *measurability*, which is near 1 for any
+ * hand facing the camera. Treating it as a competitor meant it tied with or beat every pose
+ * recognizer and, being level-driven, suppressed all discrete firing.
+ *
+ * Channels are always evaluated and their magnitudes are always readable; they simply never win
+ * arbitration. Consumers read them directly, which matches how FR-GST-12 uses wrist roll — as a
+ * modifier applied to whatever is selected, not as a gesture in its own right.
  */
-export type GestureKind = 'discrete' | 'continuous';
+export type GestureKind = 'discrete' | 'continuous' | 'channel';
 
 /** A recognizer's output for one hand on one frame. Pre-allocated and reused. */
 export interface GestureScore {

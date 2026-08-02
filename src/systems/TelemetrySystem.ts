@@ -1,3 +1,4 @@
+import type { TrackingSignals } from '../perception/TrackingSignals';
 import { useAppStore } from '../state/store';
 import type { FrameSystem } from '../types/system';
 import type { Milliseconds } from '../types/units';
@@ -17,10 +18,12 @@ export class TelemetrySystem implements FrameSystem {
   readonly id = 'telemetry' as const;
 
   readonly #perf: PerfProbe;
+  readonly #tracking: TrackingSignals;
   #lastFlushMs: Milliseconds = 0;
 
-  constructor(perf: PerfProbe) {
+  constructor(perf: PerfProbe, tracking: TrackingSignals) {
     this.#perf = perf;
+    this.#tracking = tracking;
   }
 
   update(): void {
@@ -31,16 +34,28 @@ export class TelemetrySystem implements FrameSystem {
     const snapshot = this.#perf.snapshot();
     const state = useAppStore.getState();
 
+    /* Tracking values are sampled from the hot signals record rather than written by perception
+       directly. Perception runs at render cadence; routing its numbers through here keeps every
+       telemetry store write behind this one 10 Hz gate (FR-HUD-4). */
+    const inferenceHz = this.#tracking.inferenceHz;
+    const sampleAge = this.#tracking.sampleAge;
+
     /* Skip the write when nothing moved. Zustand notifies subscribers on every `set`, so an
        unconditional flush would wake the HUD ten times a second even on a static scene. */
-    if (state.fps === snapshot.fps && state.frameP90 === snapshot.frameP90) return;
+    if (
+      state.fps === snapshot.fps &&
+      state.frameP90 === snapshot.frameP90 &&
+      state.inferenceHz === inferenceHz &&
+      state.sampleAge === sampleAge
+    ) {
+      return;
+    }
 
     state.setTelemetry({
       fps: snapshot.fps,
       frameP90: snapshot.frameP90,
-      /* Populated by the tracking source in Milestone 6. */
-      inferenceHz: state.inferenceHz,
-      sampleAge: state.sampleAge,
+      inferenceHz,
+      sampleAge,
     });
   }
 }

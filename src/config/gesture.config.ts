@@ -52,10 +52,28 @@ export const GESTURE_GEOMETRY = {
   /** Distance at which pinch strength falls to 0. */
   pinchOpen: 0.95,
 
+  /**
+   * Minimum index extension for a pinch to count.
+   *
+   * Proximity alone is not a pinch. On a thumbs-up the curled index fingertip sits close to the
+   * extended thumb tip, scoring a full-strength pinch — and because pinch is level-driven, it
+   * suppressed the discrete thumbs-up entirely. A real pinch has the index out and curved toward
+   * the thumb.
+   */
+  pinchIndexExtension: 0.35,
+
   /** A fingertip further than this from its MCP joint counts as extended. */
   fingerExtended: 1.15,
   /** Closer than this counts as curled. */
   fingerCurled: 0.75,
+
+  /**
+   * The thumb needs its own thresholds: it is shorter than the fingers and its MCP-to-tip
+   * distance spans a different range, so reusing `fingerExtended` would report every thumb as
+   * curled and make thumbs-up unreachable.
+   */
+  thumbExtended: 0.95,
+  thumbCurled: 0.55,
 
   /** Minimum mean spread between adjacent fingertips for an open palm. */
   openPalmSpread: 0.55,
@@ -70,6 +88,13 @@ export const GESTURE_GEOMETRY = {
 
   /** Wrist roll below this delta per frame is treated as noise. */
   wristRollDeadzone: 0.015,
+
+  /**
+   * Roll is measured from the palm's `right` axis projected into the image plane. Edge-on to the
+   * camera that projection collapses and the angle becomes noise, so roll is only reported as
+   * confident above this projected length.
+   */
+  wristRollReliability: 0.35,
 } as const;
 
 /** Interaction timings that belong to gestures rather than to any one recognizer. */
@@ -81,3 +106,16 @@ export const GESTURE_TIMING = {
   /** Hand movement below this fraction of a palm span is treated as held still. */
   grabDeadzone: 0.06,
 } as const;
+
+/** Deterministic tie-break order. Earlier wins equal confidence; this is policy, never mount order. */
+export const GESTURE_PRIORITY: readonly GestureId[] = [
+  'fist',
+  'thumbsUp',
+  'peace',
+  'threeFingers',
+  'openPalm',
+  'pinch',
+  'point',
+  'wristRoll',
+];
+export const GESTURE_SMOOTHING = { confidenceAlpha: 0.35 } as const;

@@ -5,6 +5,154 @@ raised or resolved (PERFORMANCE_BUDGET.md §16.2).
 
 ---
 
+## Milestone 7 — Gesture system
+
+**Delivered:** eight recognizers with a calibrated synthetic fixture library, arbitration and
+temporal gating, a genuinely pooled intent queue, the pipeline wired into the frame loop, and a
+benchmark suite. 138 tests.
+
+### Audit of inherited work
+
+Milestones 6 and 7 were continued by another engineer. An audit confirmed the **architecture was
+preserved**: no layer-boundary violations, no bypassed abstractions, no removed instrumentation,
+ADR-2/3/4/5/12 all intact, and the M6 changelog honestly recorded camera checks as blocked by the
+test surface rather than passed. `SampleBuffer` and `OneEuroFilter` in particular are sound.
+
+The defects below were implementation-level, inside correctly-placed modules.
+
+### Fixed
+
+- **`thumbsUp` could never fire (FR-GST-8).** It was defined as `min(verticality, fistScore)`, so
+  `fist` scored greater-or-equal on **every** possible input and won arbitration — measured 0.906
+  vs 0.854 on a canonical thumbs-up. Performing "start engine" fired `CLOSE_ALL_DOORS` instead.
+  `fist` now requires a folded thumb, making the pair mutually exclusive by construction.
+- **Discrete gestures re-fired while held.** No edge latch, so a held peace sign fired 10 times in
+  6.4 s, repeatedly re-opening a door. Now armed once per entry (FR-REC-7).
+- **`activeMagnitude` reported the wrong recognizer** — the shared scratch was read after the
+  scoring loop, so pinch strength returned the wrist-roll angle. Now looked up by winner id.
+- **Cooldowns were global**, so one gesture's cooldown delayed a different one. Now per gesture.
+- **Cooldowns started engaged.** `lastFiredAt` initialized to 0 meant the first gesture of a
+  session was suppressed for its whole cooldown — 1.5 s for open palm. Now negative infinity.
+- **Hysteresis dropped valid gestures.** Thresholds were applied to the winner rather than the
+  incumbent, so an active gesture still above its release threshold was cleared when a rival edged
+  ahead. Now the incumbent holds unless beaten outright.
+- **The intent pool was decorative** — warmed but never acquired from, while the resolver
+  allocated a literal per push. `allocated` was permanently flat, so an allocation test would have
+  passed vacuously. Replaced with per-type pools behind typed emit methods (ADR-16).
+- **Intents emitted every frame forever.** The resolver read the sticky `lastDiscrete` with no
+  edge detection, so one open palm produced a `SPAWN_VEHICLE` sixty times a second.
+- **`wristRoll` discarded sign and angle**, returning `Math.abs(palm.right.y)` — left and right
+  rotation were indistinguishable. Now a signed angle in radians (ADR-15).
+- **`thumbsUp` mixed units**, dividing normalized image coordinates by a metric palm span. Now
+  normalized by its own vector length.
+- **Perception wrote to Zustand 3× per frame at 60 Hz**, defeating the 10 Hz telemetry throttle.
+  Hot values now flow through `TrackingSignals`; cold values are written only on change.
+- **The gesture layer was not wired into anything** — never imported outside its own files.
+- **MediaPipe was in the entry chunk.** Now dynamically imported; entry 391.1 → 346.9 KiB gzipped.
+- **`format:check` was missing from `npm run verify`** (a Milestone 4 omission), which is how 23
+  files entered the repository violating the configured Prettier style. Added; all files formatted.
+
+### Found while testing, not by inspection
+
+- `fist` used the **mean** finger curl, so a pointing hand (three of four curled) averaged 0.75,
+  cleared the threshold and fired alongside `point`. Conjunctions now use `min` throughout.
+- `pinch` scored a full 1.0 on a thumbs-up, because a curled index tip sits near an extended
+  thumb tip — and being level-driven it suppressed the discrete gesture entirely. Pinch now
+  requires the index to be extended.
+
+### Added
+
+- `gestures/fixtures.ts` — pose-parameter fixture generator with noise, occlusion, mirroring,
+  blending and pinch control. Calibrated against the recognizer config and verified by
+  `fixtures.test.ts`, so fixtures cannot silently encode arithmetic errors.
+- `gestures/GestureSystem.ts`, `intent/IntentSystem.ts` — the pipeline as frame-loop stages.
+- `perception/TrackingSignals.ts` — the hot/cold boundary for tracking values.
+- `systems/gestureMetrics.ts` — gesture, tracking and intent metrics in the developer overlay,
+  registered through ADR-14's registry without touching `DevOverlay.tsx`.
+- `systems/pipeline.bench.ts` + `vitest.bench.config.ts` — `npm run bench`.
+
+### Verification
+
+| Check                  | Result                         |
+| ---------------------- | ------------------------------ |
+| `npm run typecheck`    | Pass — 0 errors                |
+| `npm run lint`         | Pass — 0 errors, 0 warnings    |
+| `npm run format:check` | Pass                           |
+| `npm run test`         | Pass — 138/138 across 13 files |
+| `npm run build`        | Pass                           |
+
+### Benchmarks
+
+Intel Iris Xe class machine, Node 24, `npm run bench`. B-5 allows 2.0 ms per frame for the whole
+main-thread input pipeline.
+
+| Benchmark                                 | Mean          | p99       |
+| ----------------------------------------- | ------------- | --------- |
+| **Whole pipeline, two hands, end to end** | **0.0066 ms** | 0.0127 ms |
+| All eight recognizers, one hand           | 0.0028 ms     | 0.0050 ms |
+| All eight recognizers, two hands          | 0.0052 ms     | 0.0099 ms |
+| Evaluator, one hand                       | 0.0033 ms     | 0.0072 ms |
+| Evaluator, two hands                      | 0.0066 ms     | 0.0130 ms |
+| One Euro filter, 63 components            | 0.0008 ms     | 0.0016 ms |
+| One Euro filter, 126 components           | 0.0015 ms     | 0.0029 ms |
+| Intent emit + drain, five mixed           | 0.0003 ms     | 0.0005 ms |
+
+The full pipeline uses **0.33% of the B-5 budget**. Recognizer cost is dominated by landmark
+arithmetic, which is identical for fixture and recorded data, so these figures transfer; only
+threshold tuning needs real hands.
+
+### Budgets
+
+| Budget                    | Measured  | Status                                                  |
+| ------------------------- | --------- | ------------------------------------------------------- |
+| B-5 main-thread input     | 0.0066 ms | ok — 2.0 ms target                                      |
+| B-14 per-frame allocation | 0 objects | ok — asserted by pool identity and counters             |
+| B-18 entry chunk (gzip)   | 346.9 KiB | ok — over the 300 KiB target, under the 450 KiB warning |
+
+B-18 remains over target and under warning, unchanged in character from Milestone 5: three.js,
+React and postprocessing are an irreducible floor for this application class.
+
+### Hardware blockers — unchanged
+
+Threshold tuning against recorded MediaPipe landmarks, the world-landmark z-axis sign convention,
+camera permission and disconnect paths, worker-vs-fallback selection, B-4 inference timing, and a
+live allocation trace all still require a webcam-capable Chromium session. See `GESTURES.md`.
+
+---
+
+## Milestone 6 — MediaPipe integration validation
+
+**Delivered:** local MediaPipe Tasks Vision assets, camera lifecycle ownership, worker-first source selection with a main-thread fallback, packed landmark transport, temporal reconstruction, palm-span/palm-basis data, and tracking lifecycle wiring.
+
+### Browser validation — 2026-08-02
+
+Validation ran against `http://localhost:5173` in the available Chromium surface. The garage and developer overlay rendered, but that surface provided neither a camera device nor a permission prompt. Camera-dependent cases are therefore recorded as **blocked by the test surface**, not passed.
+
+| Check                                                 | Observation                                                                                                                                                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Camera initialization / denial / disconnect-reconnect | Blocked: no permission prompt or camera device was exposed. Code paths are covered by explicit DOMException mapping and retry wiring.                                                             |
+| Worker selection / main-thread fallback               | Blocked live. Capability UI lists Workers, OffscreenCanvas, and MediaStreamTrackProcessor as optional; source selection remains unobservable without a camera stream.                             |
+| Hand Landmarker initialization                        | Blocked live. Local assets are present at `/mediapipe`; no runtime third-party endpoint is configured.                                                                                            |
+| One Euro filter stability                             | Passed by deterministic unit tests: step convergence and noisy-static damping.                                                                                                                    |
+| Palm basis / world-landmark consistency               | Structural validation only: fixed packed buffers reconstruct at render cadence and palm span uses index-MCP to pinky-MCP world distance. Requires a real webcam pass for ±5% metric verification. |
+| Tracking loss and recovery                            | Blocked live; implementation retains the latest sample through the configured 500 ms grace period.                                                                                                |
+| Fault reporting                                       | Passed structurally: camera and tracking sources report typed faults; no tracking fault was raised in the no-camera browser surface.                                                              |
+| Developer Overlay                                     | Passed: render, quality, and budget providers rendered. Tracking metrics await an active sample stream.                                                                                           |
+| Allocation during tracking                            | Blocked: allocation profiling needs a live stream. Worker transport requires a follow-up browser allocation profile to verify its recycle path.                                                   |
+| Inference latency / input frame time                  | Blocked: no inference samples were produced.                                                                                                                                                      |
+
+### Measurements
+
+1920×1080 drawing buffer, balanced tier: 32 draw calls, 33 triangles, 4,000 points, 34 textures. GPU timer reported **54.69 ms**, exceeding B-2's 12 ms failure threshold. This is recorded, not optimized, because the validation surface's GPU timing is not representative and the requested scope explicitly defers optimization. Frame percentiles remained zero in this surface, so no B-1 conclusion is made.
+
+### Follow-up required
+
+Before the Milestone 6 performance gate can be accepted as measured, run the same checklist in Chrome/Edge with a physical webcam: permission allow/deny, unplug/reconnect, worker and forced fallback paths, 60 s allocation trace, B-4 inference timing, B-5 main-thread input timing, and metric palm-span repeatability.
+
+The final pre-M7 validation environment remained unavailable for this checklist: no webcam, permission-capable Chromium session, or visible hardware-backed camera surface was provided. These remain outstanding validation items; they do not block Milestone 7 implementation by conditional approval.
+
+---
+
 ## Milestone 5 — Three.js environment + developer overlay
 
 **Delivered:** a live, drifting garage rendering at 32 draw calls, with the frame orchestrator,

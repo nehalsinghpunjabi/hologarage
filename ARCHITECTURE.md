@@ -1340,3 +1340,61 @@ deliberate trade, not an oversight; true volumetrics would need their own budget
 **Deferral — Leva (T-5.12) moved to Milestone 7.** Its purpose is tuning gesture thresholds,
 which do not exist yet, and the developer overlay now covers diagnostics. Adding a dependency
 with no current consumer would contradict "avoid unnecessary dependencies".
+
+### Milestone 7
+
+> **ADR-15 — A third gesture kind: `channel`**
+> **Why:** Wrist roll is orthogonal to hand shape — a wrist can roll while the hand makes any
+> pose — and its confidence expresses how _measurable_ the angle is, which is near 1 for any hand
+> facing the camera. Registered as a normal continuous gesture it tied with or beat every pose
+> recognizer and, being level-driven, suppressed all discrete firing: with wrist roll active,
+> `thumbsUp` could never fire.
+> **Alternatives:** (a) Lower its priority — ineffective, since ties are only reached when scores
+> are equal and its score was simply higher. (b) Derive its confidence from other recognizers'
+> scores — couples recognizers and destroys purity (FR-REC-3). (c) Add a kind that is measured
+> every frame but never competes for the active slot.
+> **Trade-offs:** (c) widens `GestureKind` from two members to three and adds one branch in
+> arbitration.
+> **Decision:** (c). It matches how the spec actually uses wrist roll — FR-GST-12 applies it as a
+> _modifier_ to whatever is selected, not as a gesture in its own right. Consumers read
+> `evaluator.magnitudeOf('wristRoll')` directly and difference it. Future modifier-style signals
+> (two-hand span for scale, FR-GST-13) fit the same category.
+
+> **ADR-16 — Intents are emitted through typed queue methods, never constructed by callers**
+> **Why:** `queue.push({ type: 'SPAWN_VEHICLE' })` allocates at the call site on every frame, and
+> no amount of pooling inside the queue can recover that. The first implementation warmed a
+> 16-object pool that was never acquired from, so `allocated` was permanently flat while the
+> resolver allocated on every push — the pool existed, looked correct, and guaranteed nothing.
+> **Alternatives:** (a) Keep `push` and trust callers to reuse objects. (b) One wide mutable
+> record covering every variant. (c) One pool per intent type behind typed emit methods.
+> **Trade-offs:** (a) makes the guarantee unenforceable and untestable. (b) collapses the
+> discriminated union — `SPAWN_VEHICLE` would carry a `door` and a `wheel` — so exhaustive
+> switching stops working. (c) costs one emit method per intent type.
+> **Decision:** (c). Recycling becomes a property the tests can assert by **object identity**,
+> which is the one thing a decorative pool cannot fake. `MutableIntent` strips `readonly` one
+> level into object-valued fields so pooled `GRAB_UPDATE` vectors can be refilled rather than
+> reallocated; consumers still receive the readonly `Intent` view.
+
+**Store discipline restored in `perception/`.** `PerceptionSystem` was writing three Zustand
+values every frame at render cadence, which is ~180 store notifications a second and defeated the
+10 Hz telemetry throttle (`sampleAge` changes every frame, so the "skip if unchanged" guard never
+held). Continuous values now go into a hot `TrackingSignals` record that `TelemetrySystem` samples
+at 10 Hz; the discrete values that genuinely belong in cold state are written only when they
+change. This restores ADR-3 and FR-HUD-4, and leaves exactly one system writing telemetry.
+
+**The gesture pipeline is now wired into the frame loop.** `GestureSystem` (stage `gestures`) and
+`IntentSystem` (stage `intent`) are registered in the composition root. They ran nowhere before,
+so the recognizer layer existed but was never executed and gesture confidence could not reach the
+developer overlay. `GestureSystem` reads hands through `TrackingRuntime` rather than holding a
+`PerceptionSystem` reference, because perception is constructed asynchronously once the camera
+resolves while the gesture stage registers at startup — the orchestrator's ordered list, not
+construction order, decides execution order (ADR-4).
+
+**MediaPipe moved out of the entry chunk.** `MainThreadTrackingSource` imported
+`@mediapipe/tasks-vision` statically, pulling ~44 KiB gzipped into the initial bundle for a
+fallback path that only runs when the worker source is unavailable — and the worker already
+carries its own copy in its own chunk. Now imported dynamically, restoring §13.3. Entry fell from
+391.1 KiB to 346.9 KiB gzipped.
+
+**`format:check` added to `npm run verify`.** The gate omitted it, which is how 23 files reached
+the repository violating the configured Prettier style. That omission dated from Milestone 4.

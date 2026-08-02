@@ -59,6 +59,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
 
     /* FR-BOOT-1: the environment becomes live before any permission is requested. */
     setPhase('environment');
+    void services.tracking.start();
   }, [services, setCapabilities, setPhase, setTier, raiseFault]);
 
   useEffect(() => {
