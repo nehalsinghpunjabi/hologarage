@@ -2,10 +2,11 @@ import { APP_CONFIG } from './config/app.config';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ServicesProvider } from './hooks/services';
 import { SceneRoot } from './scene/SceneRoot';
-import { BootStatus } from './ui/BootStatus';
 import { CapabilityGate } from './ui/CapabilityGate';
 import { DevOverlay } from './ui/DevOverlay';
 import { FaultList } from './ui/FaultList';
+import { GestureCheatSheet } from './ui/GestureCheatSheet';
+import { Hud } from './ui/Hud';
 
 /**
  * Application shell.
@@ -36,8 +37,11 @@ export function App() {
 
           <ErrorBoundary name="Overlay">
             <div className="overlay">
-              <BootStatus />
+              <Hud />
               <FaultList />
+            </div>
+            <div className="overlay overlay--bottom">
+              <GestureCheatSheet />
             </div>
           </ErrorBoundary>
 

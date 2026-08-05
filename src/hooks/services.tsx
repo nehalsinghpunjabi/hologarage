@@ -59,7 +59,9 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
 
     /* FR-BOOT-1: the environment becomes live before any permission is requested. */
     setPhase('environment');
+    /* Camera and vehicle load in parallel; neither gates the other (ARCHITECTURE.md §4.1). */
     void services.tracking.start();
+    void services.vehicle.load();
   }, [services, setCapabilities, setPhase, setTier, raiseFault]);
 
   useEffect(() => {

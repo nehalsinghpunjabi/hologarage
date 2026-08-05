@@ -5,6 +5,82 @@ raised or resolved (PERFORMANCE_BUDGET.md §16.2).
 
 ---
 
+## Milestones 8–14 — Vehicle pipeline through UI
+
+**Delivered:** the runtime vehicle pipeline, hologram materialization, selection, the three
+interaction controllers, and the HUD. Door functionality is built and gates itself off, because
+the asset provides no door geometry.
+
+### Milestone 8 — Vehicle loading
+
+- `models/VehicleLoader.ts` — fetch → resolve → audit → validate → normalize → proxies → patch → rig.
+- `models/PartResolver.ts` — ordered name patterns, each node claimed once, ancestors excluded so
+  a wheel group and its 136 fragments cannot both register.
+- `models/ContractValidator.ts` — reports rather than throws; degradation messages name the
+  **asset** as the cause, because that is where the limitation lives.
+- `models/NormalizationPass.ts` — longest axis to 0.35 m, model seated on its origin so "0.175 m
+  above the palm" measures from the ground plane rather than the geometric centre.
+- `models/materialUtils.ts` — shared, narrowing traversal of Three.js material and texture graphs.
+- Selection proxies: one padded box per part, so raycasting never touches 175,000 triangles (B-5).
+- `config/vehicle.config.ts` — the whole asset contract as data.
+
+### Milestone 9 — Hologram materialization
+
+- `models/MaterialPatcher.ts` — `onBeforeCompile` injection (ADR-10). Fresnel rim, world-space
+  scanlines, dissolve sweep, per-part highlight, engine emissive, all over the standard PBR result.
+  Carries an explicit AV-3 check: if an upstream chunk name changes the injection silently
+  no-ops, so a failed patch now logs instead of quietly rendering plain PBR.
+- **Dissolve by `discard`, not alpha** — transparency across 660 meshes would mean sorting, lost
+  depth writes and multiplied overdraw. A hard threshold gives the same read with every surface
+  opaque.
+- `animations/spawnTimeline.ts` — GSAP timeline created paused and advanced by the orchestrator
+  (ADR-8), so there is exactly one clock.
+- `animations/damp.ts` — frame-rate-independent damping and critically-damped springs.
+- `systems/HologramAnchorSystem.ts` — palm-frame anchor, idle float, tracking-loss grace.
+- **`config/spatial.config.ts` gained the interaction plane.** World landmarks are hand-centred,
+  so they can say how big a hand is but never where it is on screen; screen position comes from
+  projecting normalized image landmarks. Flagged for hardware calibration.
+
+### Milestone 10 — Selection
+
+- `systems/SelectionSystem.ts` — fingertip ray (PIP → TIP), 30 Hz cast against proxies, hover
+  glow, dwell-to-select, sustained-empty-to-clear, and selection that persists after pointing
+  stops so point-then-pinch works as two acts (FR-SEL-6).
+
+### Milestones 11–13 — Controllers
+
+- `systems/DoorController.ts` — critically-damped springs, 72° limit, settle-to-nearer-limit.
+  **Inert on this asset**: `available` is false, so it costs one branch per frame.
+- `systems/EngineController.ts` — one intensity value drives every emissive through the shared
+  uniform (ADR-7); staged windows give four apparent stages from one number; idle vibration sums
+  two incommensurate frequencies so it reads as an engine rather than a flicker.
+- `systems/WheelController.ts` — integrated velocity with exponential friction, so a hard spin
+  coasts visibly longer than a gentle one. Gated on the engine (FR-WHL-1). Calipers stay put.
+- `systems/IntentDispatcher.ts` — the far side of the seam; intents for absent features are
+  dropped rather than throwing.
+
+### Milestone 14 — UI
+
+- `ui/Hud.tsx` — FPS, frame time, tracking, gesture, selection, vehicle, engine.
+- `ui/GestureCheatSheet.tsx` — always visible, highlights the live gesture, and **dims
+  unavailable gestures with a reason** rather than hiding them, so the vocabulary stays
+  consistent between models and the user learns the limitation is the car.
+- `systems/vehicleMetrics.ts` — the whole vehicle subsystem in the developer overlay, registered
+  through ADR-14's registry with no edit to `DevOverlay.tsx`.
+
+### Asset limitations, not software limitations
+
+Doors, steering wheel and exhaust are unavailable because the supplied model merges them into
+larger meshes. Every affected feature disables itself through `ContractValidator` and reports
+why. Dropping in a model with those parts enables them with no code change.
+
+### Verification
+
+`typecheck`, `lint`, `format:check`, **148 tests** and `build` all pass. Entry chunk 394.2 KiB
+gzipped (up from 346.9 — GSAP and `GLTFLoader`), still under the 450 KiB warning.
+
+---
+
 ## Milestone 8 (part 1) — Vehicle asset validation and adaptation
 
 **Delivered:** the supplied Koenigsegg Agera RS accepted as the official vehicle asset, inspected,

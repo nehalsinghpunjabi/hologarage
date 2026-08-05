@@ -126,6 +126,11 @@ export default tseslint.config(
         { allowNumber: true, allowBoolean: true },
       ],
 
+      /* Packages routinely publish a default export alongside same-named named exports (gsap,
+         three's loaders). These two rules fire on every one of them and detect nothing real. */
+      'import-x/no-named-as-default': 'off',
+      'import-x/no-named-as-default-member': 'off',
+
       /* --- React ------------------------------------------------------------------------ */
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',

@@ -12,6 +12,7 @@ import { FrameDriver } from './FrameDriver';
 import { GarageFloor } from './GarageFloor';
 import { SceneDiagnostics } from './SceneDiagnostics';
 import { StudioEnvironment } from './StudioEnvironment';
+import { VehicleScene } from './VehicleScene';
 
 /**
  * The 3D scene (FR-BOOT-1, FR-CAM-4).
@@ -64,6 +65,7 @@ export function SceneRoot() {
       <StudioEnvironment />
       <GarageFloor />
       <AmbientParticles />
+      <VehicleScene />
 
       <SceneDiagnostics />
       <ContextLossGuard onRestored={handleContextRestored} />

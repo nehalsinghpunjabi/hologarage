@@ -12,6 +12,16 @@ import { createTrackingSignals } from '../perception/TrackingSignals';
 import { GestureSystem } from '../gestures/GestureSystem';
 import { IntentSystem } from '../intent/IntentSystem';
 import { createGestureMetricProvider } from './gestureMetrics';
+import { VehicleRuntime } from './VehicleRuntime';
+import { createVehicleNodes, type VehicleNodes } from './vehicleNodes';
+import { SpawnSystem } from './SpawnSystem';
+import { HologramAnchorSystem } from './HologramAnchorSystem';
+import { SelectionSystem } from './SelectionSystem';
+import { DoorController } from './DoorController';
+import { EngineController } from './EngineController';
+import { WheelController } from './WheelController';
+import { createIntentDispatcher } from './IntentDispatcher';
+import { createVehicleMetricProvider } from './vehicleMetrics';
 
 /**
  * The composition root (ARCHITECTURE.md §5.4, ADR-12).
@@ -52,6 +62,15 @@ export interface AppServices {
   readonly gestures: GestureSystem;
   /** The seam between recognition and behaviour (ARCHITECTURE.md §1.2). */
   readonly intents: IntentSystem;
+  /** Vehicle asset lifecycle (FR-AST-*). */
+  readonly vehicle: VehicleRuntime;
+  /** The vehicle transform chain, published by the scene and driven by systems. */
+  readonly vehicleNodes: VehicleNodes;
+  readonly spawn: SpawnSystem;
+  readonly selection: SelectionSystem;
+  readonly doors: DoorController;
+  readonly engine: EngineController;
+  readonly wheels: WheelController;
   dispose: () => void;
 }
 
@@ -78,6 +97,47 @@ export function createAppServices(): AppServices {
      `GestureSystem` reads hands through the runtime so it simply sees none until a stream opens. */
   const gestures = new GestureSystem(tracking);
   const intents = new IntentSystem(gestures);
+
+  const vehicle = new VehicleRuntime();
+  const vehicleNodes = createVehicleNodes();
+  disposal.addFn(() => {
+    vehicle.dispose();
+  }, 'vehicleRuntime');
+
+  const spawn = new SpawnSystem(vehicle);
+  const anchor = new HologramAnchorSystem(tracking, vehicleNodes);
+  const selection = new SelectionSystem(tracking, vehicle, gestures);
+  const doors = new DoorController(vehicle);
+  const engine = new EngineController(vehicle, vehicleNodes);
+  const wheels = new WheelController(vehicle, engine);
+
+  disposal.addFn(() => {
+    spawn.dispose();
+  }, 'spawnSystem');
+  disposal.addFn(orchestrator.register(spawn), 'spawnSystemFrame');
+  disposal.addFn(orchestrator.register(anchor), 'hologramAnchor');
+  disposal.addFn(orchestrator.register(selection), 'selectionSystem');
+  disposal.addFn(orchestrator.register(doors), 'doorController');
+  disposal.addFn(orchestrator.register(engine), 'engineController');
+  disposal.addFn(orchestrator.register(wheels), 'wheelController');
+
+  disposal.addFn(
+    intents.subscribe(createIntentDispatcher({ spawn, doors, engine, wheels, selection })),
+    'intentDispatcher',
+  );
+  disposal.addFn(
+    metrics.register(createVehicleMetricProvider(vehicle, spawn, doors, engine, wheels, selection)),
+    'vehicleMetrics',
+  );
+
+  /* The shared hologram clock: `uTime` drives scanlines and shimmer, and must advance on the
+     same clock as everything else (ADR-8). */
+  disposal.addFn(
+    vehicle.onReady((rig) => {
+      environmentClock.add(rig.uniforms.uTime);
+    }),
+    'hologramClock',
+  );
 
   /* Systems with no renderer dependency are registered here so they exist from the first frame
      rather than waiting for the scene to mount. */
@@ -110,6 +170,13 @@ export function createAppServices(): AppServices {
     tracking,
     gestures,
     intents,
+    vehicle,
+    vehicleNodes,
+    spawn,
+    selection,
+    doors,
+    engine,
+    wheels,
     dispose: () => {
       const failures = disposal.dispose();
       for (const failure of failures) {

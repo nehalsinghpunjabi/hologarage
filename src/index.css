@@ -404,3 +404,63 @@ body {
   font-size: 0.64rem;
   color: #5c6c86;
 }
+
+/* --- Gesture cheat sheet (FR-HUD-2) ---------------------------------------------------- */
+
+.overlay--bottom {
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.cheatsheet {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+
+.cheat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 78px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  transition: border-color 120ms ease;
+}
+
+.cheat--active {
+  border-color: var(--accent);
+  background: rgba(96, 165, 250, 0.1);
+}
+
+/* Dimmed rather than hidden: the vocabulary stays consistent across models, and the tooltip
+   explains that the limitation is the asset. */
+.cheat--blocked {
+  opacity: 0.34;
+}
+
+.cheat__glyph {
+  font-size: 1.05rem;
+  line-height: 1.15;
+}
+
+.cheat__label {
+  font-size: 0.66rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.cheat__action {
+  font-size: 0.6rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
