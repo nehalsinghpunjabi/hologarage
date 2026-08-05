@@ -5,6 +5,63 @@ raised or resolved (PERFORMANCE_BUDGET.md §16.2).
 
 ---
 
+## Milestone 8 (part 1) — Vehicle asset validation and adaptation
+
+**Delivered:** the supplied Koenigsegg Agera RS accepted as the official vehicle asset, inspected,
+automatically adapted for wheels/calipers/body, and verified byte-exact. Full report in
+`ASSET_VALIDATION.md`.
+
+### Asset
+
+175,040 triangles, 146,742 vertices, 660 meshes, 19 materials, 12 textures, **no animations**.
+Sketchfab export from `Final_Full.fbx`; leaf nodes carry Maya `polySurfaceN` names. Grouped by
+**material, not by part**, so automatic adaptation could not rely on naming.
+
+### Added
+
+- `build/adaptVehicle.mjs` — offline adapter. Clusters mesh nodes into plan-view quadrants and
+  bakes correct pivots. Runs offline because clustering 1,333 nodes at load time would exceed
+  B-8's 3 s budget and repeat identical work on every page load.
+- `public/models/agera.glb` — the adapted production asset.
+- `ASSET_VALIDATION.md` — full inspection, connectivity analysis, contract coverage, blocker.
+
+### Automatically adapted
+
+| Group                                             | Nodes       | Result                                |
+| ------------------------------------------------- | ----------- | ------------------------------------- |
+| `wheelFrontLeft/Right`, `wheelRearLeft/Right`     | 136 each    | exact 136/136/136/136 split           |
+| `caliperFrontLeft/Right`, `caliperRearLeft/Right` | 23/23/26/26 | rear pair carries the parking caliper |
+| `body`, `bodyPaint`, `lights`                     | —           | renamed for the resolver              |
+
+Perfect symmetry from an unsupervised spatial split is strong evidence the clustering is correct.
+
+### Verification — the adaptation cannot have degraded quality
+
+Triangles, vertices, mesh nodes, materials and images all unchanged; **world bounds identical to
+8 decimal places**; **binary chunk byte-identical**. It is a pure JSON transform, so geometry,
+UVs, normals, tangents, vertex colours, materials and textures pass through untouched.
+
+One defect caught by that bounds check: an earlier revision baked world matrices directly, which
+applied `RootNode`'s ancestor chain twice and lifted the wheels 0.4 mm. Now baked relative to the
+attach target via an affine inverse.
+
+### Blocker — doors, steering wheel, exhaust
+
+Not a topology problem: the geometry separates cleanly (256 shells in the door region, **zero
+straddling** its boundary). It is a **labelling** problem — a door is a multi-material assembly
+spread across paint, carbon, glass and interior meshes, and any box capturing all of it also
+captures the sill, B-pillar and seat. The Agera's dihedral synchro-helix door also needs authored
+motion, which a derived hinge cannot reproduce and the asset has no clips for.
+
+Estimated 5–8 hours of Blender work; re-running the adapter afterwards re-applies the wheel and
+caliper clustering. See `ASSET_VALIDATION.md` §5.
+
+### Verification
+
+`typecheck`, `lint`, `format:check`, 138 tests and `build` all pass. Entry chunk 346.9 KiB gzipped.
+
+---
+
 ## Milestone 7 — Gesture system
 
 **Delivered:** eight recognizers with a calibrated synthetic fixture library, arbitration and

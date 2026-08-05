@@ -163,11 +163,14 @@ export default tseslint.config(
     },
   },
 
+  /* Plain-JS build tooling. `.mjs` scripts run under Node with no tsconfig, so type-aware rules
+     cannot apply to them. */
   {
-    files: ['**/*.js'],
+    files: ['**/*.js', '**/*.mjs'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
       globals: globals.node,
+      sourceType: 'module',
     },
     rules: {
       /* Plugin packages routinely publish a default export alongside same-named named exports;
