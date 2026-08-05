@@ -5,8 +5,10 @@ manipulated entirely by gesture — no keyboard, no mouse, no controller.
 
 Browser only. No backend. Everything runs on your device.
 
-**Status:** Milestone 4 of 16 — foundation complete. The 3D scene, hand tracking, gestures and
-vehicle systems land in Milestones 5–13.
+**Status:** Milestones 1–14 complete. The environment, hand tracking, gesture recognition,
+vehicle pipeline, materialization, selection and the interaction controllers are all in place.
+Milestone 15 (optimization measurement) and 16 (documentation review) remain, and several
+features are gated by the supplied asset — see [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ---
 
@@ -54,14 +56,15 @@ Camera frames are processed in the page and never leave it. There is no backend,
 no telemetry, and no third-party network request at runtime. Landmark data is computed locally
 and discarded frame by frame.
 
-## Adding a vehicle model
+## The vehicle model
 
-HoloGarage ships **no vehicle model**. Koenigsegg vehicle designs and commercial 3D assets of
-them are protected, and none is fabricated, generated, or bundled — including as a development
-stand-in.
+The project's official asset is a supplied Koenigsegg Agera RS, adapted offline by
+`node build/adaptVehicle.mjs` and served from `public/models/agera.glb`. The adapter is a pure
+JSON transform — geometry, UVs and textures pass through byte-for-byte. See
+[ASSET_VALIDATION.md](ASSET_VALIDATION.md).
 
-The loader is written against a contract instead, so any conforming GLTF works with no code
-change:
+Nothing in the code is specific to that car. The loader is written against a contract, so any
+conforming GLTF works with no code change:
 
 - `.glb` or `.gltf`, optionally Draco- or Meshopt-compressed
 - PBR metallic-roughness materials
@@ -72,18 +75,22 @@ Parts are matched by configurable name patterns. Only the body is required; ever
 (doors, wheels, calipers, lights, steering wheel, exhaust) is optional, and its absence disables
 just the feature that needs it, reported in the validation summary rather than thrown.
 
-Drop a model into `C:\Scripts\Koeniggsegg` (see `src/models/README.md`). Until one exists the
-loader reports a named diagnostic and the rest of the application runs normally.
+Parts the asset does not provide disable exactly their own feature and report why. The supplied
+Agera merges its doors, steering wheel and exhaust into larger meshes, so those features are off —
+an asset limitation, not a software one.
 
 ## Documentation
 
-| Document                                       | Contents                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------ |
-| [PROJECT_SPEC.md](PROJECT_SPEC.md)             | What the product does and why — 126 traceable requirements         |
-| [ARCHITECTURE.md](ARCHITECTURE.md)             | Module boundaries, data flow, and 10 architecture decision records |
-| [PERFORMANCE_BUDGET.md](PERFORMANCE_BUDGET.md) | 18 measurable budgets with thresholds and optimization strategies  |
-| [TASKS.md](TASKS.md)                           | The implementation plan — 134 tasks across 13 milestones           |
-| [CHANGELOG.md](CHANGELOG.md)                   | Milestone history                                                  |
+| Document                                       | Contents                                                             |
+| ---------------------------------------------- | -------------------------------------------------------------------- |
+| [PROJECT_SPEC.md](PROJECT_SPEC.md)             | What the product does and why — 126 traceable requirements           |
+| [ARCHITECTURE.md](ARCHITECTURE.md)             | Module boundaries, data flow, and 10 architecture decision records   |
+| [PERFORMANCE_BUDGET.md](PERFORMANCE_BUDGET.md) | 18 measurable budgets with thresholds and optimization strategies    |
+| [TASKS.md](TASKS.md)                           | The implementation plan — 134 tasks across 13 milestones             |
+| [CHANGELOG.md](CHANGELOG.md)                   | Milestone history                                                    |
+| [GESTURES.md](GESTURES.md)                     | The gesture vocabulary and how to add one                            |
+| [ASSET_VALIDATION.md](ASSET_VALIDATION.md)     | Vehicle asset inspection, adaptation and blockers                    |
+| [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)   | What does not work, and whether the cause is asset, hardware or code |
 
 Per-folder `README.md` files under `src/` state each layer's boundary rule and what belongs in
 it.
