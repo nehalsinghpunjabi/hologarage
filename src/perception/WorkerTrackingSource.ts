@@ -73,7 +73,7 @@ export class WorkerTrackingSource implements HandTrackingSource {
       const worker = this.#worker!;
       const timeout = window.setTimeout(() => {
         reject(new Error('Tracking worker timed out.'));
-      }, 5000);
+      }, TRACKING_CONFIG.workerStartupMs);
       worker.onmessage = (
         event: MessageEvent<{ type: 'ready' | 'error'; reason?: string } | WorkerSample>,
       ) => {

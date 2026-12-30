@@ -138,7 +138,9 @@ export class FrameOrchestrator {
     this.#elapsed += delta;
     this.#frameCount++;
 
-    if (__PERF_ENABLED__) this.#perf.beginFrame(now);
+    /* Frame timing runs in every build: `QualityController` decides from it. Only the per-stage
+       breakdown below is instrumentation. */
+    this.#perf.beginFrame(now);
 
     for (let i = 0; i < this.#ordered.length; i++) {
       const system = this.#ordered[i]!;
@@ -154,7 +156,7 @@ export class FrameOrchestrator {
       }
     }
 
-    if (__PERF_ENABLED__) this.#perf.endFrame(performance.now());
+    this.#perf.endFrame(performance.now());
   }
 
   /**

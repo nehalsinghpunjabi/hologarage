@@ -143,11 +143,13 @@ export class TrackingRuntime {
     else this.#source?.resume();
   };
   async #selectSource(): Promise<HandTrackingSource> {
+    const worker = new WorkerTrackingSource();
     try {
-      const worker = new WorkerTrackingSource();
       await worker.init();
       return worker;
     } catch (error) {
+      /* Otherwise the failed worker keeps running, and downloading, beside its replacement. */
+      worker.dispose();
       report(
         'TRACKING_WORKER_FAILED',
         'warning',

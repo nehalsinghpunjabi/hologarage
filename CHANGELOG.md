@@ -5,6 +5,21 @@ raised or resolved (PERFORMANCE_BUDGET.md §16.2).
 
 ---
 
+## Two faults only the deployed site had
+
+- **Quality never adapted.** Frame timing was compiled out of production along with the instrumentation,
+  but `QualityController` decides from it. Localhost lowered its quality when slow; the live site could not.
+  Frame timing now runs in every build, and the per-stage breakdown is still removed.
+- **Hand tracking had 5 seconds to start, download included.** The runtime and model are about 9 MB on a
+  first visit. On a slow connection it gave up, fell back to the main thread, which stutters, and left the
+  first worker running beside it. It now has 60 seconds, and a failed worker is stopped.
+
+**Mistake worth not repeating.** Every gesture check ran on a build with instrumentation on, from
+localhost, with a scripted hand. None of the three matches the live site. Before calling a deployment good,
+test the plain `npm run build` output with a camera stream going through the real tracker.
+
+---
+
 ## Pinch that works, panels that open, and a fist to put the car away
 
 The first live webcam session: spawning, engine and idle worked well; pinching and moving did not.

@@ -47,6 +47,12 @@ export const TRACKING_CONFIG = {
   inferenceHz: 30 as Hertz,
   maxHands: 2,
 
+  /**
+   * How long the worker may take to start. It covers downloading the runtime and model, about 9 MB
+   * on a first visit, so it has to suit a slow connection. Real failures report themselves at once.
+   */
+  workerStartupMs: 60_000 as Milliseconds,
+
   /** MediaPipe detection and tracking confidences. */
   minHandDetectionConfidence: 0.5,
   minHandPresenceConfidence: 0.5,

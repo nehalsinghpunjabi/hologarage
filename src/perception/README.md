@@ -68,6 +68,9 @@ rejection: the stream stops, no sample ever arrives, and the source looks like i
 and then went quiet — indistinguishable from the user leaving the frame. `loop` wraps `pump` and
 posts the reason for every exit, including a clean end of stream.
 
+**The start-up timeout includes the download.** About 9 MB on a first visit, instant on localhost. A
+worker that fails to start must be disposed before falling back, or it keeps competing with its replacement.
+
 **MediaPipe requires strictly increasing timestamps.** `nextTimestamp` guarantees them.
 
 **A worker has its own clock.** `performance.now()` counts from when the worker was created, so samples are

@@ -236,16 +236,13 @@ const EMPTY_SNAPSHOT: PerfSnapshot = Object.freeze({
 });
 
 /**
- * No-op probe used in production builds.
+ * No-op probe, for callers that want no recording at all.
  *
- * Call sites in the frame loop guard with `if (__PERF_ENABLED__)`, which the minifier folds to
- * `false` and eliminates entirely — that is what makes the "zero cost when compiled out"
- * requirement literal rather than approximate. This implementation covers the paths that are
- * not worth guarding individually.
+ * Production builds must not use it. Quality tiers follow measured frame time, so a build without
+ * measurements can never lower its quality on a slow machine.
  */
 /* eslint-disable @typescript-eslint/no-empty-function -- the empty bodies are the implementation:
-   this class exists so that any call site not worth guarding with `if (__PERF_ENABLED__)` still
-   costs nothing beyond a monomorphic call the JIT can inline away. */
+   this class exists so that a disabled probe costs nothing beyond a monomorphic call the JIT can inline away. */
 class NoopPerfProbe implements PerfProbe {
   beginFrame(): void {}
   endFrame(): void {}
@@ -258,6 +255,6 @@ class NoopPerfProbe implements PerfProbe {
 }
 /* eslint-enable @typescript-eslint/no-empty-function */
 
-export function createPerfProbe(enabled: boolean = __PERF_ENABLED__): PerfProbe {
+export function createPerfProbe(enabled = true): PerfProbe {
   return enabled ? new RecordingPerfProbe() : new NoopPerfProbe();
 }
