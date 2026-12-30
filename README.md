@@ -1,14 +1,19 @@
 # HoloGarage
 
-A hand-tracked holographic garage. A realistic vehicle is summoned above your open palm and
-manipulated entirely by gesture — no keyboard, no mouse, no controller.
+Hold your open palm up to the webcam and a holographic Koenigsegg Agera RS materializes above it. Move
+your hand and it follows. No keyboard, mouse or controller.
 
-Browser only. No backend. Everything runs on your device.
+| Do this          | And                                                              |
+| ---------------- | ---------------------------------------------------------------- |
+| 🖐 **Open palm** | the car appears                                                  |
+| 🤏 **Pinch**     | you are holding it: move to move it, twist your wrist to turn it |
+| 👍 **Thumbs up** | the engine starts                                                |
 
-**Status:** Milestones 1–14 complete. The environment, hand tracking, gesture recognition,
-vehicle pipeline, materialization, selection and the interaction controllers are all in place.
-Milestone 15 (optimization measurement) and 16 (documentation review) remain, and several
-features are gated by the supplied asset — see [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+Browser only. No backend. The video never leaves your device.
+
+**Status:** all 16 milestones are closed, with some features waived rather than built — sound, spawn
+particles, and doors among them. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) lists every one. The
+gestures work on photographs of real hands; they have not yet been measured on a live webcam.
 
 ---
 
@@ -19,7 +24,7 @@ features are gated by the supplied asset — see [KNOWN_LIMITATIONS.md](KNOWN_LI
 | Browser  | Chrome or Edge 120+ (Chromium). Firefox and Safari fail gracefully but are not supported |
 | Graphics | WebGL 2 with hardware acceleration                                                       |
 | Runtime  | WebAssembly with SIMD                                                                    |
-| Hardware | A webcam, and a GPU capable of 60 FPS at 1080p with post-processing                      |
+| Hardware | A webcam. Integrated graphics are enough                                                 |
 | Node     | 20.19+ for development                                                                   |
 
 The app checks all of these at startup and names the specific missing feature rather than
@@ -35,20 +40,32 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. `localhost` is a secure context, which the camera API
-requires — serving over plain `http://` on any other host will not work.
+Then open http://localhost:5173 and allow the camera. `localhost` is a secure context, which the camera
+API requires — serving over plain `http://` on any other host will not work.
+
+## Troubleshooting
+
+| Problem                                   | Try                                                                                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| "Camera permission was denied"            | Allow the camera from the icon in the address bar, then press **Retry**                                                        |
+| "Another application is using the camera" | Close Zoom, Teams, OBS or the Camera app                                                                                       |
+| `Hands` stays at —                        | More light, and keep the whole hand in view, about 40–80 cm away                                                               |
+| A gesture will not register               | Open **Diagnostics** and watch its confidence — [GESTURES.md § Tuning](GESTURES.md#tuning)                                     |
+| Low frame rate                            | Check the browser is using the graphics card (`chrome://gpu`); quality drops by itself, and laptops are much slower on battery |
+| MediaPipe fails to load after an update   | `npm run vendor:mediapipe`                                                                                                     |
 
 ## Scripts
 
-| Script              | Purpose                                                                       |
-| ------------------- | ----------------------------------------------------------------------------- |
-| `npm run dev`       | Development server                                                            |
-| `npm run build`     | Type-check, then production build with bundle-budget enforcement              |
-| `npm run typecheck` | Strict TypeScript, app and build tooling                                      |
-| `npm run lint`      | ESLint, zero-warning policy, including architectural boundary rules           |
-| `npm run test`      | Unit tests (Vitest)                                                           |
-| `npm run perf`      | Production build with instrumentation retained plus a treemap at `stats.html` |
-| `npm run verify`    | Everything above, in order. This is the milestone gate                        |
+| Script                     | Purpose                                                                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`              | Development server                                                                                                                       |
+| `npm run build`            | Type-check, then production build with bundle-budget enforcement                                                                         |
+| `npm run typecheck`        | Strict TypeScript, app and build tooling                                                                                                 |
+| `npm run lint`             | ESLint, zero-warning policy, including architectural boundary rules                                                                      |
+| `npm run test`             | Unit tests (Vitest)                                                                                                                      |
+| `npm run perf`             | Production build with instrumentation retained plus a treemap at `stats.html`. Serve it and open `/?gate` for a scripted performance run |
+| `npm run vendor:mediapipe` | Re-copy MediaPipe's runtime into `public/`; also runs after `npm install`                                                                |
+| `npm run verify`           | Everything above, in order. This is the milestone gate                                                                                   |
 
 ## Privacy
 
@@ -83,14 +100,17 @@ an asset limitation, not a software one.
 
 | Document                                       | Contents                                                             |
 | ---------------------------------------------- | -------------------------------------------------------------------- |
-| [PROJECT_SPEC.md](PROJECT_SPEC.md)             | What the product does and why — 126 traceable requirements           |
-| [ARCHITECTURE.md](ARCHITECTURE.md)             | Module boundaries, data flow, and 10 architecture decision records   |
-| [PERFORMANCE_BUDGET.md](PERFORMANCE_BUDGET.md) | 18 measurable budgets with thresholds and optimization strategies    |
-| [TASKS.md](TASKS.md)                           | The implementation plan — 134 tasks across 13 milestones             |
-| [CHANGELOG.md](CHANGELOG.md)                   | Milestone history                                                    |
-| [GESTURES.md](GESTURES.md)                     | The gesture vocabulary and how to add one                            |
-| [ASSET_VALIDATION.md](ASSET_VALIDATION.md)     | Vehicle asset inspection, adaptation and blockers                    |
+| [GUIDE.md](GUIDE.md)                           | How it all works, from the beginning. Start here                     |
+| [GESTURES.md](GESTURES.md)                     | The gestures, how to tune them, how to add one                       |
 | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)   | What does not work, and whether the cause is asset, hardware or code |
+| [OPTIMIZATION.md](OPTIMIZATION.md)             | What made it fast, with before and after                             |
+| [ROADMAP.md](ROADMAP.md)                       | What could come next, and where it plugs in                          |
+| [ARCHITECTURE.md](ARCHITECTURE.md)             | Module boundaries, data flow and design decisions                    |
+| [ASSET_VALIDATION.md](ASSET_VALIDATION.md)     | The car model: inspection, adaptation, what it lacks                 |
+| [CHANGELOG.md](CHANGELOG.md)                   | What changed, and why                                                |
+| [PROJECT_SPEC.md](PROJECT_SPEC.md)             | The original requirements                                            |
+| [PERFORMANCE_BUDGET.md](PERFORMANCE_BUDGET.md) | 18 measurable budgets                                                |
+| [TASKS.md](TASKS.md)                           | The original implementation plan                                     |
 
 Per-folder `README.md` files under `src/` state each layer's boundary rule and what belongs in
 it.

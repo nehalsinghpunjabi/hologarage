@@ -5,6 +5,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   Vector3,
+  type MeshPhysicalMaterial,
   type MeshStandardMaterial,
   type Object3D,
 } from 'three';
@@ -15,6 +16,7 @@ import { auditAsset, validate } from './ContractValidator';
 import { markEmissive, patchVehicleMaterials, tagPartIndex } from './MaterialPatcher';
 import { normalize } from './NormalizationPass';
 import { forEachMesh, materialsOf, texturesOf } from './materialUtils';
+import { mergeByMaterial } from './mergeByMaterial';
 import { boundsOf, resolveParts } from './PartResolver';
 import { createHologramUniforms, type VehiclePart, type VehicleRig } from './VehicleRig';
 
@@ -70,6 +72,9 @@ export async function loadVehicle(url: string = VEHICLE_ASSET.url): Promise<Load
     };
   }
 
+  /* After the audit, so diagnostics still describe the asset as supplied. */
+  mergeByMaterial(scene, new Set(resolution.resolved.map((entry) => entry.node)));
+
   const { root, scale } = normalize(scene);
 
   /* Proxies and part records are built after normalization so their bounds are already in
@@ -92,6 +97,7 @@ export async function loadVehicle(url: string = VEHICLE_ASSET.url): Promise<Load
   });
 
   const materials = collectMaterials(scene);
+  disableTransmission(materials);
   const uniforms = createHologramUniforms();
 
   /* Part indices must be tagged before patching, because the highlight writes read them. */
@@ -165,6 +171,22 @@ function collectMaterials(root: Object3D): MeshStandardMaterial[] {
     for (const material of materialsOf(mesh)) seen.add(material as MeshStandardMaterial);
   });
   return [...seen];
+}
+
+/**
+ * Drops physical transmission from glass, leaving it alpha-blended.
+ *
+ * Any visible material with transmission makes three.js render every opaque object a second time
+ * into a texture for the glass to refract. This asset has it on two panes, so the whole car was
+ * drawn twice — and what shows through a car window here is the webcam, which is not in the WebGL
+ * scene and could never have appeared in that texture anyway.
+ */
+function disableTransmission(materials: readonly MeshStandardMaterial[]): void {
+  for (const material of materials) {
+    if ((material as Partial<MeshPhysicalMaterial>).transmission) {
+      (material as MeshPhysicalMaterial).transmission = 0;
+    }
+  }
 }
 
 /** Releases every GPU resource beneath a node (ARCHITECTURE.md §4.6). */

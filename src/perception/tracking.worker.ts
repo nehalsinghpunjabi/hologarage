@@ -295,7 +295,9 @@ function processFrame(frame: VideoFrame): void {
       post(
         {
           type: 'sample',
-          timestamp: started,
+          /* A worker's `performance.now()` counts from the worker's own creation, so it is sent as
+             wall-clock time and converted back by `WorkerTrackingSource`. */
+          timestamp: performance.timeOrigin + started,
           inferenceMs: performance.now() - started,
           handCount: hands.length,
           landmarks: landmarks.buffer,

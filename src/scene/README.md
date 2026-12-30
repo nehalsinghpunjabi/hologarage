@@ -9,17 +9,20 @@ The React Three Fiber scene graph, the frame driver, environment, and post-proce
 
 ## Contents
 
-| Module                  | Purpose                                                           |
-| ----------------------- | ----------------------------------------------------------------- |
-| `SceneRoot.tsx`         | The `<Canvas>`, renderer configuration, scene composition         |
-| `FrameDriver.tsx`       | The application's only `useFrame` (ADR-4)                         |
-| `CameraRig.tsx`         | Camera and its drift parent                                       |
-| `StudioEnvironment.tsx` | Lightformer rig baked to a cubemap, plus the single shadow caster |
-| `GarageFloor.tsx`       | Reflective floor and grid                                         |
-| `AmbientParticles.tsx`  | GPU-animated mote field, one draw call                            |
-| `Effects.tsx`           | Post-processing chain                                             |
-| `SceneDiagnostics.tsx`  | Renderer-dependent instrumentation and metric providers           |
-| `ContextLossGuard.tsx`  | WebGL context loss and recovery                                   |
+| Module                 | Purpose                                                   |
+| ---------------------- | --------------------------------------------------------- |
+| `SceneRoot.tsx`        | The `<Canvas>`, renderer configuration, scene composition |
+| `FrameDriver.tsx`      | The application's only `useFrame` (ADR-4)                 |
+| `CameraRig.tsx`        | The fixed camera, published for hand placement            |
+| `HologramLighting.tsx` | Three shadowless lights                                   |
+| `PixelBudget.tsx`      | Caps the drawing buffer by total pixels                   |
+| `VehicleScene.tsx`     | The vehicle's transform chain                             |
+| `Effects.tsx`          | Post-processing chain                                     |
+| `SceneDiagnostics.tsx` | Renderer-dependent instrumentation and metric providers   |
+| `ContextLossGuard.tsx` | WebGL context loss and recovery                           |
+
+`StudioEnvironment.tsx`, `GarageFloor.tsx` and `AmbientParticles.tsx` are the original garage. Nothing mounts
+them; sections below that discuss fog, floor and reflections apply only to them.
 
 ## Why nothing imports it
 

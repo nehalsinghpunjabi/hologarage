@@ -14,8 +14,9 @@ export const SCENE_CAMERA = {
   fov: 38,
   near: 0.05,
   far: 40,
-  /** Roughly a metre back and slightly above the hologram, looking gently down at it. */
-  position: [0, 1.25, 2.1] as const,
+  /** Level with the hologram and looking straight ahead, as the webcam does. */
+  position: [0, 0.95, 1.65] as const,
+  /** Used only by the dormant `CameraDriftSystem`. */
   target: [0, 0.95, 0] as const,
 } as const;
 

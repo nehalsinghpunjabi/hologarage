@@ -5,6 +5,57 @@ raised or resolved (PERFORMANCE_BUDGET.md §16.2).
 
 ---
 
+## Milestones 15 and 16 — optimization and documentation
+
+**Performance.** 1,344 draw calls to about 40, and 10 FPS to 60 on a laptop with integrated graphics.
+Before and after for each change is in [OPTIMIZATION.md](OPTIMIZATION.md); the short version:
+
+- One window material used physical transmission, for which three.js draws every opaque object twice.
+- 660 meshes merge into one per part and material at load (`models/mergeByMaterial.ts`).
+- The drawing buffer is capped by pixels, not only by pixel ratio (`scene/PixelBudget.tsx`).
+- Depth of field and vignette removed; they could only affect the car, not the feed behind it.
+
+`/?gate` runs a scripted 60-second session through the real pipeline and checks each step
+(`src/dev/`).
+
+**Gestures, checked against real hands for the first time.** Landmarks from photographs showed what
+synthetic fixtures could not:
+
+- A **fist** scored 0.51 as a thumbs-up, against a threshold of 0.6. Thumb length barely differs between
+  the two; how far the thumb tip stands from the index knuckle does.
+- **Flat open palms were rejected** whenever MediaPipe's palm direction read near zero, which it does
+  for some hands held perfectly flat-on. That test is gone.
+- **Side-on hands were mis-measured.** Palm width collapses as a hand turns, inflating every ratio, so
+  a pinch made side-on needed the fingertips a centimetre apart.
+
+The photographs are now a regression test.
+
+**Tracking faults that would have looked like bad gesture recognition:**
+
+- **Ghost hands.** A hand's presence was set and never cleared. One that left the picture, or was called
+  left instead of right for a single frame, stayed frozen in its last pose and could hold the car.
+- **Worker timestamps were on a different clock**, so every sample looked as old as the worker's
+  start-up time and interpolation between samples never ran.
+- A hand's first sample was interpolated from zeros, sweeping it in from the corner.
+- The car could jump between two hands of similar confidence. It now stays with the first.
+
+**Placement.** The car's position ignored how the feed is cropped to the window, so it drifted from the
+hand at any other window shape, and the scene camera was still drifting as it had in the garage. It now
+projects through the actual crop and camera, and is kept inside the frame.
+
+**Also:** a wrist turn no longer stops dead when the pinch is released; the gesture sheet lists only the
+three gestures that work; the diagnostics overlay reads whichever hand is gesturing, where it only ever
+showed the left; the engine cannot start before the car exists.
+
+**Correction.** The previous entry, and the commit `cb165d5`, claimed the hologram's clock (`uTime`) had
+never been driven. It always had been, by `EnvironmentClock`. The duplicate write is removed.
+
+**Documentation.** `GUIDE.md`, `OPTIMIZATION.md` and `ROADMAP.md` written; `GESTURES.md`, `README.md` and
+`KNOWN_LIMITATIONS.md` brought up to date; `PROJECT_SPEC.md` and `ARCHITECTURE.md` say which of their
+sections the camera-first design replaced.
+
+---
+
 ## Camera-first demo — simplified interaction model
 
 The experience changed from a holographic garage to a webcam-first AR demo: the user is the
@@ -28,9 +79,6 @@ materialize value. Measured at runtime: **294 of 668 meshes — 44% of the car �
 Vertices now round-trip through world space into model-root space, and the worst height across all
 668 meshes is 1.018 against a reach of 1.10, so every mesh clears. Verified live: `uMaterialize`
 reaches 1.0, spawn completes, status `active`.
-
-**`uTime` was never written.** Nothing in the codebase assigned it, so the hologram's scanlines
-and shimmer had been frozen since they were built. Now driven per frame.
 
 **Gesture reliability — the cause was the aggregation, not the thresholds.** `openPalm` took the
 `min` of five finger extensions, a spread term and a facing term: a seven-way conjunction where

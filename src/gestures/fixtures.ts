@@ -53,6 +53,11 @@ export interface PoseSpec {
    * a thumbs-up needs; `0` points sideways.
    */
   readonly thumbAngle: number;
+  /**
+   * Rotation of the whole hand in the image plane, radians. The thumb direction is absolute, so a
+   * thumbs-up is a hand turned on its side with the thumb still pointing up — as in life.
+   */
+  readonly handAngle: number;
   /** How far the fingers fan apart. 0 held together, 1 fully spread. */
   readonly spread: number;
   /** Palm orientation: 1 flat-on to the camera, 0 edge-on. */
@@ -68,6 +73,7 @@ export const NEUTRAL_POSE: PoseSpec = {
   fingers: { index: 0.5, middle: 0.5, ring: 0.5, pinky: 0.5 },
   thumb: 0.5,
   thumbAngle: Math.PI / 4,
+  handAngle: 0,
   spread: 0.5,
   facing: 1,
   roll: 0,
@@ -170,12 +176,13 @@ export function buildHand(spec: PoseSpec = NEUTRAL_POSE): HandFrame {
   const thumbMcpX = MCP_X.index * 0.75 * mirror;
   const thumbMcpY = PALM_LENGTH * 0.45;
   write(world, Landmark.ThumbMcp, thumbMcpX, thumbMcpY, 0);
+  rotateInPlane(world, spec.handAngle * mirror);
   const thumbLength = thumbDistance(spec.thumb);
   write(
     world,
     Landmark.ThumbTip,
-    thumbMcpX + Math.cos(spec.thumbAngle) * thumbLength * mirror,
-    thumbMcpY + Math.sin(spec.thumbAngle) * thumbLength,
+    (world[Landmark.ThumbMcp * 3] ?? 0) + Math.cos(spec.thumbAngle) * thumbLength * mirror,
+    (world[Landmark.ThumbMcp * 3 + 1] ?? 0) + Math.sin(spec.thumbAngle) * thumbLength,
     0,
   );
 
@@ -210,6 +217,19 @@ export function buildHand(spec: PoseSpec = NEUTRAL_POSE): HandFrame {
   };
 
   return frame;
+}
+
+/** Rotates every landmark written so far about the wrist, which sits at the origin. */
+function rotateInPlane(world: Float32Array, angle: number): void {
+  if (angle === 0) return;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  for (let i = 0; i < world.length; i += 3) {
+    const x = world[i] ?? 0;
+    const y = world[i + 1] ?? 0;
+    world[i] = x * cos - y * sin;
+    world[i + 1] = x * sin + y * cos;
+  }
 }
 
 function fillIntermediateJoints(world: Float32Array): void {
@@ -254,6 +274,7 @@ export const POSES = {
     fingers: { index: 0, middle: 0, ring: 0, pinky: 0 },
     thumb: 1,
     thumbAngle: Math.PI / 2,
+    handAngle: Math.PI / 2,
     spread: 0.2,
   }),
   peace: pose({
@@ -342,6 +363,7 @@ export function blend(from: PoseSpec, to: PoseSpec, t: number): PoseSpec {
     },
     thumb: mix(from.thumb, to.thumb),
     thumbAngle: mix(from.thumbAngle, to.thumbAngle),
+    handAngle: mix(from.handAngle, to.handAngle),
     spread: mix(from.spread, to.spread),
     facing: mix(from.facing, to.facing),
     roll: mix(from.roll, to.roll),

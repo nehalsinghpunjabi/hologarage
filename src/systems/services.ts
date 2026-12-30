@@ -14,6 +14,7 @@ import { IntentSystem } from '../intent/IntentSystem';
 import { createGestureMetricProvider } from './gestureMetrics';
 import { VehicleRuntime } from './VehicleRuntime';
 import { createVehicleNodes, type VehicleNodes } from './vehicleNodes';
+import { createStage, type Stage } from './stageProjection';
 import { SpawnSystem } from './SpawnSystem';
 import { HologramAnchorSystem } from './HologramAnchorSystem';
 import { SelectionSystem } from './SelectionSystem';
@@ -66,6 +67,8 @@ export interface AppServices {
   readonly vehicle: VehicleRuntime;
   /** The vehicle transform chain, published by the scene and driven by systems. */
   readonly vehicleNodes: VehicleNodes;
+  /** The scene camera and feed shape, for mapping webcam pixels into the scene. */
+  readonly stage: Stage;
   readonly spawn: SpawnSystem;
   readonly selection: SelectionSystem;
   readonly doors: DoorController;
@@ -100,13 +103,14 @@ export function createAppServices(): AppServices {
 
   const vehicle = new VehicleRuntime();
   const vehicleNodes = createVehicleNodes();
+  const stage = createStage();
   disposal.addFn(() => {
     vehicle.dispose();
   }, 'vehicleRuntime');
 
   const spawn = new SpawnSystem(vehicle);
-  const anchor = new HologramAnchorSystem(tracking, vehicleNodes, gestures);
-  const selection = new SelectionSystem(tracking, vehicle, gestures);
+  const anchor = new HologramAnchorSystem(tracking, vehicleNodes, gestures, stage);
+  const selection = new SelectionSystem(tracking, vehicle, gestures, stage);
   const doors = new DoorController(vehicle);
   const engine = new EngineController(vehicle, vehicleNodes);
   const wheels = new WheelController(vehicle, engine);
@@ -172,6 +176,7 @@ export function createAppServices(): AppServices {
     intents,
     vehicle,
     vehicleNodes,
+    stage,
     spawn,
     selection,
     doors,

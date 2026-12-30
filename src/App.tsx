@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { APP_CONFIG } from './config/app.config';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ServicesProvider } from './hooks/services';
@@ -8,6 +9,12 @@ import { DevOverlay } from './ui/DevOverlay';
 import { FaultList } from './ui/FaultList';
 import { GestureCheatSheet } from './ui/GestureCheatSheet';
 import { Hud } from './ui/Hud';
+
+/* Folds to `null` in production, which removes the module as well as the element. */
+const GateSession =
+  __PERF_ENABLED__ && new URLSearchParams(location.search).has('gate')
+    ? lazy(() => import('./dev/GateSession'))
+    : null;
 
 /**
  * Application shell.
@@ -56,6 +63,11 @@ export function App() {
             <ErrorBoundary name="Diagnostics">
               <DevOverlay />
             </ErrorBoundary>
+          )}
+          {GateSession !== null && (
+            <Suspense>
+              <GateSession />
+            </Suspense>
           )}
         </main>
       </CapabilityGate>

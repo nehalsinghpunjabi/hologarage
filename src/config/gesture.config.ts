@@ -83,8 +83,8 @@ export const GESTURE_GEOMETRY = {
 
   /** A fingertip further than this from its MCP joint counts as extended. */
   fingerExtended: 1.15,
-  /** Closer than this counts as curled. */
-  fingerCurled: 0.75,
+  /** Closer than this counts as curled. Real folded fingers measure 0.25–0.55 spans. */
+  fingerCurled: 0.55,
 
   /**
    * The thumb needs its own thresholds: it is shorter than the fingers and its MCP-to-tip
@@ -93,6 +93,13 @@ export const GESTURE_GEOMETRY = {
    */
   thumbExtended: 0.95,
   thumbCurled: 0.55,
+
+  /** Thumb tip to index knuckle: at or below `thumbTucked` it is a fist, at `thumbClear` it is up. */
+  thumbTucked: 0.5,
+  thumbClear: 0.75,
+
+  /** Palm width as a fraction of palm length, for when the palm turns and its width collapses. */
+  palmLengthToSpan: 0.72,
 
   /** Mean spread between adjacent fingertips at which an open palm scores its full bonus. */
   openPalmSpread: 0.55,
@@ -115,9 +122,6 @@ export const GESTURE_GEOMETRY = {
   openPalmSpreadWeight: 0.25,
   /** Minimum separation between index and middle tips for a peace sign. */
   peaceSeparation: 0.45,
-
-  /** Palm normal must face the camera within this dot product for open palm to score. */
-  palmFacingDot: 0.55,
 
   /** Thumb direction must oppose image-space gravity by at least this much for thumbs up. */
   thumbsUpVertical: 0.6,
@@ -160,10 +164,8 @@ export const GRAB_CONFIG = {
   /** Yaw damping. Lower is heavier; this is what keeps landmark jitter out of the rotation. */
   rotationLambda: 12,
   /**
-   * Wrist-roll delta per frame beyond which the sample is discarded as noise.
-   *
-   * `atan2` wraps at ±π, and a hand crossing that boundary produces a ~2π jump that would spin
-   * the car through a full turn in one frame. Any genuine wrist motion is far below this.
+   * Wrist-roll delta per frame beyond which the sample is discarded as a tracking glitch. Any
+   * genuine wrist motion is far below this.
    */
   maxRollDelta: 1.0,
 } as const;

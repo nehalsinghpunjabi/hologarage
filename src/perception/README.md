@@ -7,12 +7,10 @@ Webcam lifecycle, hand inference, filtering, and the metric palm frame.
 | **May import**  | `types/`, `config/`, `utils/`, `state/`                |
 | **Imported by** | `gestures/`, `intent/`, `systems/`, `hooks/`, `scene/` |
 
-**Status:** implemented in Milestone 6. Empty until then.
-
 ## Belongs here
 
 `CameraService`, the `HandTrackingSource` interface and its two implementations, the tracking
-worker, One Euro filtering, `SampleBuffer`, `TemporalReconstructor`, `PalmFrameBuilder`.
+worker, `SampleBuffer`, `PalmFrameBuilder`. `OneEuroFilter` is here too, tested but unused.
 
 ## Does not belong here
 
@@ -32,9 +30,9 @@ exact opposite: pure functions testable against recorded fixtures with no camera
 - Palm span (index MCP → pinky MCP, in metres) — the project's scale reference, and the
   normalizer that makes every recognizer scale-invariant (FR-SPC-4, FR-REC-5).
 
-Filtering runs at **sample rate inside the worker**, not at render rate: filtering 60 times a
-second over 30 Hz data would process duplicate samples and distort the filter's velocity
-estimate.
+`SampleBuffer` interpolates between the last two samples, so 60 Hz consumers see smooth motion from 30 Hz
+data. It also expires hands: no sample for 200 ms means the hand is gone. Presence that nothing clears
+turns one misread frame into a permanent ghost.
 
 ## Crossing the worker boundary
 
@@ -70,10 +68,11 @@ rejection: the stream stops, no sample ever arrives, and the source looks like i
 and then went quiet — indistinguishable from the user leaving the frame. `loop` wraps `pump` and
 posts the reason for every exit, including a clean end of stream.
 
-**MediaPipe requires strictly increasing timestamps.** `detectForVideo` rejects a frame whose
-timestamp is not greater than the last, and `performance.now()` can repeat within a millisecond on
-a fast stream. `nextTimestamp` guarantees monotonicity. Getting this wrong produced exactly zero
-samples with no error, because of the `void loop()` problem above.
+**MediaPipe requires strictly increasing timestamps.** `nextTimestamp` guarantees them.
+
+**A worker has its own clock.** `performance.now()` counts from when the worker was created, so samples are
+sent as `performance.timeOrigin + performance.now()` and converted back on arrival. Compared raw, every
+sample looked many seconds old and interpolation silently never ran.
 
 **The `recycle` protocol has two halves.** The main thread transfers the sample's buffers back
 after copying out of them (`SampleBuffer.push` copies, so detaching afterwards is safe); the worker

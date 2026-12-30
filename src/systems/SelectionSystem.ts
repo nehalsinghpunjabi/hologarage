@@ -7,7 +7,8 @@ import type { FrameSystem } from '../types/system';
 import type { HandFrame } from '../types/tracking';
 import type { Milliseconds, Seconds } from '../types/units';
 import type { PartId } from '../types/vehicle';
-import { projectImageToScene, type HandProvider } from './HologramAnchorSystem';
+import type { HandProvider } from './HologramAnchorSystem';
+import { projectImageToScene, type Stage } from './stageProjection';
 import type { VehicleRuntime } from './VehicleRuntime';
 
 /**
@@ -38,6 +39,7 @@ export class SelectionSystem implements FrameSystem {
 
   readonly #hands: HandProvider;
   readonly #vehicle: VehicleRuntime;
+  readonly #stage: Stage;
   readonly #gestures: { readonly state: GestureState };
 
   readonly #raycaster = new Raycaster();
@@ -59,7 +61,9 @@ export class SelectionSystem implements FrameSystem {
     hands: HandProvider,
     vehicle: VehicleRuntime,
     gestures: { readonly state: GestureState },
+    stage: Stage,
   ) {
+    this.#stage = stage;
     this.#hands = hands;
     this.#vehicle = vehicle;
     this.#gestures = gestures;
@@ -117,11 +121,13 @@ export class SelectionSystem implements FrameSystem {
     /* Both points go through the same image-to-scene mapping the hologram uses, so the ray aims
        where the user is actually pointing rather than at a parallel offset. */
     projectImageToScene(
+      this.#stage,
       hand.landmarks[Landmark.IndexTip * 3] ?? 0,
       hand.landmarks[Landmark.IndexTip * 3 + 1] ?? 0,
       this.#origin,
     );
     projectImageToScene(
+      this.#stage,
       hand.landmarks[Landmark.IndexPip * 3] ?? 0,
       hand.landmarks[Landmark.IndexPip * 3 + 1] ?? 0,
       this.#towards,

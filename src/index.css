@@ -62,6 +62,8 @@ body {
   /* FR-HUD-5: the overlay must never occlude the vehicle's central region. */
   align-items: flex-start;
   pointer-events: none;
+  /* Above the canvas, so the car passes behind the text rather than over it. */
+  z-index: 2;
 }
 
 .overlay > * {

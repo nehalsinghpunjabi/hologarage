@@ -33,7 +33,8 @@ export function createIntentDispatcher(targets: IntentTargets): (intent: Intent)
         break;
 
       case 'START_ENGINE':
-        targets.engine.start();
+        /* An engine nobody can see starting would just be running when the car appears. */
+        if (targets.spawn.spawned) targets.engine.start();
         break;
 
       case 'CLOSE_ALL_DOORS':

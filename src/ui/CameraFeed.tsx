@@ -32,7 +32,7 @@ import { useServices } from '../hooks/services';
  * letterboxing would leave dead bars that break the illusion that the camera *is* the world.
  */
 export function CameraFeed() {
-  const { tracking } = useServices();
+  const { tracking, stage } = useServices();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
 
@@ -68,6 +68,10 @@ export function CameraFeed() {
       /* Decorative: the feed carries no information a screen reader can use, and the app's state
          is announced by the HUD. */
       aria-hidden="true"
+      /* Fires again if the device changes shape mid-stream, as a rotated phone does. */
+      onResize={({ currentTarget: { videoWidth, videoHeight } }) => {
+        if (videoHeight > 0) stage.feedAspect = videoWidth / videoHeight;
+      }}
       data-mirrored={INTERACTION_PLANE.mirrorX}
     />
   );

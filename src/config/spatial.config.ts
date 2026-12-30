@@ -46,6 +46,9 @@ export const SPATIAL_CONFIG = {
   idleFloatAmplitude: 0.008,
   idleFloatPeriodMs: 4200,
 
+  /** Room kept between the car's anchor and the edge of the frame: about half the car. */
+  viewPadding: { x: 0.19, y: 0.12 },
+
   /** Neutral hover position used while a hand is absent (FR-TRK-4). */
   neutralHoverHeight: 0.9,
 } as const;
@@ -55,32 +58,17 @@ export const SPATIAL_CONFIG = {
  *
  * MediaPipe world landmarks are metric but **hand-centred** — their origin is the hand itself, so
  * they say how big and how oriented a hand is, never where it is on screen. Screen position comes
- * from the normalized image landmarks instead, projected onto a plane in front of the camera.
- *
- * That split is deliberate: position needs screen-anchored stability, scale needs metric truth,
- * and using each source for what it is good at gets both.
- *
- * The plane's dimensions map the camera's field of view to reachable world space. They are
- * plausible defaults for a user at desk distance and are **flagged for calibration against real
- * hardware** — the mapping is only exactly right for one camera FOV and one sitting distance.
+ * from the normalized image landmarks instead, cast from the scene camera onto this plane by
+ * `systems/stageProjection.ts`.
  */
 export interface InteractionPlaneConfig {
-  readonly width: Metres;
-  readonly height: Metres;
   readonly depth: Metres;
-  readonly baseHeight: Metres;
   readonly mirrorX: boolean;
 }
 
 export const INTERACTION_PLANE: InteractionPlaneConfig = {
-  /** World width the full camera frame maps onto. */
-  width: 1.1,
-  /** World height the full camera frame maps onto. */
-  height: 0.62,
-  /** Distance in front of the origin the plane sits at. */
+  /** Distance in front of the scene origin the plane sits at. */
   depth: 0.15,
-  /** World height of the bottom of the frame. */
-  baseHeight: 0.62,
   /**
    * Webcams present a mirrored ("selfie") view, so moving a hand right moves it right on screen.
    * Without this the hologram would run away from the hand.

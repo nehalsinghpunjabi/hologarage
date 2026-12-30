@@ -1,12 +1,14 @@
 import { Vector3 } from 'three';
 import { damp } from '../animations/damp';
 import { GRAB_CONFIG } from '../config/gesture.config';
-import { INTERACTION_PLANE, SPATIAL_CONFIG } from '../config/spatial.config';
+import { SPATIAL_CONFIG } from '../config/spatial.config';
 import { Landmark, TRACKING_CONFIG } from '../config/tracking.config';
+import { VEHICLE_TRANSFORM } from '../config/vehicle.config';
 import type { GestureId } from '../types/gesture';
 import type { HandFrame } from '../types/tracking';
 import type { FrameSystem } from '../types/system';
 import type { Seconds } from '../types/units';
+import { clampToView, projectImageToScene, type Stage } from './stageProjection';
 import type { VehicleNodes } from './vehicleNodes';
 
 /** Anything supplying reconstructed hands — in practice `TrackingRuntime`. */
@@ -35,32 +37,15 @@ const PALM_LANDMARKS = [
   Landmark.PinkyMcp,
 ] as const;
 
-/**
- * Projects a hand's normalized image position onto the interaction plane (FR-SPC-3).
- *
- * Exported because the selection ray needs the same mapping — a pointer that used different
- * screen-to-world maths from the hologram would aim somewhere the user is not pointing.
- */
-export function projectPalmToScene(hand: HandFrame, out: Vector3): Vector3 {
+/** The scene point drawn over the centre of the palm (FR-SPC-3). */
+function projectPalmToScene(stage: Stage, hand: HandFrame, out: Vector3): Vector3 {
   let x = 0;
   let y = 0;
   for (const landmark of PALM_LANDMARKS) {
     x += hand.landmarks[landmark * 3] ?? 0;
     y += hand.landmarks[landmark * 3 + 1] ?? 0;
   }
-  x /= PALM_LANDMARKS.length;
-  y /= PALM_LANDMARKS.length;
-  return projectImageToScene(x, y, out);
-}
-
-/** Maps a normalized image coordinate to a point on the interaction plane. */
-export function projectImageToScene(imageX: number, imageY: number, out: Vector3): Vector3 {
-  const centred = INTERACTION_PLANE.mirrorX ? 0.5 - imageX : imageX - 0.5;
-  out.x = centred * INTERACTION_PLANE.width;
-  /* Image y grows downward, so the frame's top is the highest world point. */
-  out.y = INTERACTION_PLANE.baseHeight + (1 - imageY) * INTERACTION_PLANE.height;
-  out.z = INTERACTION_PLANE.depth;
-  return out;
+  return projectImageToScene(stage, x / PALM_LANDMARKS.length, y / PALM_LANDMARKS.length, out);
 }
 
 /**
@@ -86,10 +71,9 @@ export function projectImageToScene(imageX: number, imageY: number, out: Vector3
  *
  * ## Damping, not snapping
  *
- * The anchor eases toward its target rather than being assigned. Even with One Euro filtering
- * upstream and interpolated reconstruction, raw palm motion carries enough residual jitter to
- * read as buzzing on an object held at arm's length. Damping is frame-rate independent, so this
- * feels identical at 60 and 144 Hz.
+ * The anchor eases toward its target rather than being assigned. Even interpolated between samples,
+ * raw palm motion carries enough jitter to read as buzzing on an object held at arm's length. Damping
+ * is frame-rate independent, so this feels identical at 60 and 144 Hz.
  *
  * ## Losing the hand is a pause, not a reset
  *
@@ -101,6 +85,7 @@ export class HologramAnchorSystem implements FrameSystem {
 
   readonly #hands: HandProvider;
   readonly #nodes: VehicleNodes;
+  readonly #stage: Stage;
 
   /* Pre-allocated: this runs every frame and must not produce garbage (NFR-PRF-2). */
   readonly #target = new Vector3();
@@ -111,23 +96,29 @@ export class HologramAnchorSystem implements FrameSystem {
 
   /* Grab state. `#targetYaw` accumulates across grabs so the car keeps the angle it was left at. */
   readonly #gestures: GraspSource;
-  #dominantIndex = 0;
+  #dominantIndex = -1;
   #grabbing = false;
   #hasRoll = false;
   #lastRoll = 0;
-  #targetYaw = 0;
+  #targetYaw: number = VEHICLE_TRANSFORM.displayYaw;
 
-  constructor(hands: HandProvider, nodes: VehicleNodes, gestures: GraspSource) {
+  constructor(hands: HandProvider, nodes: VehicleNodes, gestures: GraspSource, stage: Stage) {
     this.#hands = hands;
     this.#nodes = nodes;
     this.#gestures = gestures;
+    this.#stage = stage;
   }
 
   get tracking(): boolean {
     return this.#tracked;
   }
 
-  /** Whether the vehicle is currently held. Surfaced in the developer overlay. */
+  /** Index of the hand the vehicle is following, or -1. */
+  get followedHand(): number {
+    return this.#dominantIndex;
+  }
+
+  /** Whether the vehicle is currently held. */
   get grabbing(): boolean {
     return this.#grabbing;
   }
@@ -141,7 +132,7 @@ export class HologramAnchorSystem implements FrameSystem {
     if (hand !== null) {
       this.#tracked = true;
       this.#sinceLost = 0;
-      projectPalmToScene(hand, this.#target);
+      projectPalmToScene(this.#stage, hand, this.#target);
       /**
        * A **fixed** offset — straight up, toward the viewer — not one steered by the palm normal.
        *
@@ -153,6 +144,13 @@ export class HologramAnchorSystem implements FrameSystem {
        */
       this.#target.y += SPATIAL_CONFIG.hologramOffset;
       this.#target.z += SPATIAL_CONFIG.hologramForwardOffset;
+      /* A hand near an edge of the frame would otherwise push the car off screen. */
+      clampToView(
+        this.#stage,
+        this.#target,
+        SPATIAL_CONFIG.viewPadding.x,
+        SPATIAL_CONFIG.viewPadding.y,
+      );
     } else {
       this.#sinceLost += delta;
       /* Inside the grace window the last target is held, so a dropped frame does not send the
@@ -163,7 +161,19 @@ export class HologramAnchorSystem implements FrameSystem {
       }
     }
 
-    const grabbing = this.#updateGrab(hand, delta);
+    const grabbing = this.#updateGrab(hand);
+
+    /* Outside the grab, so a turn still settles after the pinch is released. */
+    const orientation = this.#nodes.orientation;
+    if (orientation !== null) {
+      orientation.rotation.x = VEHICLE_TRANSFORM.displayPitch;
+      orientation.rotation.y = damp(
+        orientation.rotation.y,
+        this.#targetYaw,
+        GRAB_CONFIG.rotationLambda,
+        delta,
+      );
+    }
 
     /* Reacquisition blends over roughly the configured window rather than snapping. A held
        vehicle follows harder, so the grab reads as contact rather than as suggestion. */
@@ -207,10 +217,8 @@ export class HologramAnchorSystem implements FrameSystem {
    *
    * @returns whether the vehicle is currently held.
    */
-  #updateGrab(hand: HandFrame | null, delta: Seconds): boolean {
-    const orientation = this.#nodes.orientation;
-
-    if (hand === null || orientation === null) {
+  #updateGrab(hand: HandFrame | null): boolean {
+    if (hand === null) {
       this.#grabbing = false;
       this.#hasRoll = false;
       return false;
@@ -233,27 +241,31 @@ export class HologramAnchorSystem implements FrameSystem {
 
     const roll = evaluator.magnitudeOf('wristRoll');
     if (this.#hasRoll) {
-      let step = roll - this.#lastRoll;
-      /* Discard the ±2π discontinuity where `atan2` wraps. */
-      if (Math.abs(step) > GRAB_CONFIG.maxRollDelta) step = 0;
-      this.#targetYaw += step * GRAB_CONFIG.rotationGain;
+      /* The shortest way round. `atan2` jumps by 2π at ±π, and one hand's palm axis points that way
+         when it is held upright, so the seam is in the middle of its range rather than at an edge. */
+      const step = Math.atan2(Math.sin(roll - this.#lastRoll), Math.cos(roll - this.#lastRoll));
+      if (Math.abs(step) <= GRAB_CONFIG.maxRollDelta) {
+        this.#targetYaw += step * GRAB_CONFIG.rotationGain;
+      }
     }
     this.#lastRoll = roll;
     this.#hasRoll = true;
-
-    orientation.rotation.y = damp(
-      orientation.rotation.y,
-      this.#targetYaw,
-      GRAB_CONFIG.rotationLambda,
-      delta,
-    );
     return true;
   }
 
+  /**
+   * The hand the vehicle follows.
+   *
+   * Sticky: once chosen, a hand keeps the vehicle until it leaves. Re-choosing by confidence every
+   * frame let two similar hands trade places, and the car jump between them.
+   */
   #dominantHand(): HandFrame | null {
     const hands = this.#hands.hands;
+    const current = hands[this.#dominantIndex];
+    if (current?.present === true) return current;
+
+    this.#dominantIndex = -1;
     let best: HandFrame | null = null;
-    this.#dominantIndex = 0;
     for (let i = 0; i < hands.length; i++) {
       const hand = hands[i]!;
       if (!hand.present) continue;

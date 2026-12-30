@@ -9,6 +9,10 @@
 | Date       | 2026-07-29                                                                 |
 | Depends on | `PROJECT_SPEC.md`, `ARCHITECTURE.md`, `PERFORMANCE_BUDGET.md` (all v0.1.0) |
 
+> **Closed.** Kept as the original plan. Where it differs from what was built, [CHANGELOG.md](CHANGELOG.md)
+> says why, and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) lists tasks waived rather than done: audio
+> (T-9.9, T-10.8, T-11.7), spawn particles (T-9.3, T-9.4), and per-part manipulation (T-10.7, T-13.2).
+
 This is the implementation plan: milestones 4–16 decomposed into ordered, individually verifiable
 tasks. Every task states what it depends on, which requirement it satisfies, and how it is verified.
 

@@ -8,6 +8,8 @@ export type QualityTier = 'performance' | 'balanced' | 'high';
 export interface QualitySettings {
   readonly tier: QualityTier;
   readonly maxPixelRatio: number;
+  /** Ceiling on drawing-buffer area, whatever the window size. */
+  readonly maxPixels: number;
   readonly shadowMapSize: number;
   readonly reflectionResolution: number;
   readonly bloomMipLevels: number;

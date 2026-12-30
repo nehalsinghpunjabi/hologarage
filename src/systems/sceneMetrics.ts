@@ -162,8 +162,7 @@ export function createQualityMetricProvider(renderer: WebGLRenderer): MetricProv
       const settings = QUALITY_SETTINGS[state.tier];
       const size = renderer.getDrawingBufferSize(renderer.getSize(TEMP_SIZE));
 
-      const effects = ['Bloom', 'Vignette', 'ACES tone map'];
-      if (settings.depthOfField) effects.unshift('DoF');
+      const effects = ['Bloom', 'ACES tone map'];
 
       return [
         {
@@ -194,18 +193,10 @@ export function createQualityMetricProvider(renderer: WebGLRenderer): MetricProv
           detail: effects.join(' → '),
         },
         {
-          id: 'shadows',
-          label: 'Shadow map',
-          value: `${settings.shadowMapSize}²`,
+          id: 'bloom',
+          label: 'Bloom',
+          value: `${settings.bloomMipLevels} mips`,
           status: 'neutral',
-          detail: `reflection ${settings.reflectionResolution}² · bloom ${settings.bloomMipLevels} mips`,
-        },
-        {
-          id: 'particles',
-          label: 'Particles',
-          value: formatCount(settings.ambientParticles),
-          status: 'neutral',
-          detail: 'ambient field, GPU-animated',
         },
       ];
     },

@@ -1,4 +1,4 @@
-import { LANDMARK_COUNT } from '../config/tracking.config';
+import { LANDMARK_COUNT, TRACKING_CONFIG } from '../config/tracking.config';
 import type { HandFrame, Handedness, TemporalPolicy } from '../types/tracking';
 import { distance, readLandmark } from '../utils/vec3';
 import type { TrackingSample } from './contracts';
@@ -32,8 +32,8 @@ export class SampleBuffer {
   readonly #current = [new Float32Array(COMPONENTS), new Float32Array(COMPONENTS)];
   readonly #previousWorld = [new Float32Array(COMPONENTS), new Float32Array(COMPONENTS)];
   readonly #currentWorld = [new Float32Array(COMPONENTS), new Float32Array(COMPONENTS)];
-  readonly #time = [0, 0];
-  readonly #previousTime = [0, 0];
+  readonly #time = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  readonly #previousTime = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
   readonly #confidence = [0, 0];
   readonly #present = [false, false];
   readonly frames = [frame('left'), frame('right')];
@@ -41,12 +41,23 @@ export class SampleBuffer {
     for (let h = 0; h < 2; h++) {
       const found = sample.handedness.indexOf(h === 0 ? 'left' : 'right');
       if (found < 0) continue;
+      const offset = found * COMPONENTS;
+      const landmarks = sample.landmarks.subarray(offset, offset + COMPONENTS);
+      const world = sample.worldLandmarks.subarray(offset, offset + COMPONENTS);
+
+      /* A hand that has just (re)appeared has no previous sample worth interpolating from: the
+         buffer holds zeros, or wherever the hand was before it left. Seeding both ends starts it
+         where it is, instead of sweeping it in from somewhere it is not. */
+      if (sample.timestamp - this.#time[h]! > TRACKING_CONFIG.handExpiryMs) {
+        this.#current[h]!.set(landmarks);
+        this.#currentWorld[h]!.set(world);
+        this.#time[h] = sample.timestamp - 1;
+      }
       this.#previous[h]!.set(this.#current[h]!);
       this.#previousWorld[h]!.set(this.#currentWorld[h]!);
       this.#previousTime[h] = this.#time[h]!;
-      const offset = found * COMPONENTS;
-      this.#current[h]!.set(sample.landmarks.subarray(offset, offset + COMPONENTS));
-      this.#currentWorld[h]!.set(sample.worldLandmarks.subarray(offset, offset + COMPONENTS));
+      this.#current[h]!.set(landmarks);
+      this.#currentWorld[h]!.set(world);
       this.#time[h] = sample.timestamp;
       this.#confidence[h] = sample.confidence[found] ?? 0;
       this.#present[h] = true;
@@ -56,7 +67,11 @@ export class SampleBuffer {
     for (let h = 0; h < 2; h++) {
       const out = this.frames[h]!;
       const currentTime = this.#time[h]!;
-      if (!this.#present[h] || currentTime === 0) {
+      /* Presence expires. Nothing else ever cleared it, so a hand that left the frame — or a
+         right hand misread as a left for one sample — stayed "present" forever, frozen in its last
+         pose, and could hold a gesture or drag the vehicle to where it used to be. */
+      if (now - currentTime > TRACKING_CONFIG.handExpiryMs) this.#present[h] = false;
+      if (!this.#present[h]) {
         out.present = false;
         continue;
       }

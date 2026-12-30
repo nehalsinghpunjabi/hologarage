@@ -1,81 +1,37 @@
-import {
-  Bloom,
-  DepthOfField,
-  EffectComposer,
-  ToneMapping,
-  Vignette,
-} from '@react-three/postprocessing';
+import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import type { ReactElement } from 'react';
 import { QUALITY_SETTINGS } from '../config/quality.config';
 import { EFFECTS_CONFIG } from '../config/scene.config';
 import { useAppStore } from '../state/store';
 
 /**
- * The post-processing chain (ARCHITECTURE.md §12.1, NFR-VIS-1/5, B-3).
+ * The post-processing chain (ARCHITECTURE.md §12.1, NFR-VIS-1/5, B-3): bloom, then ACES.
  *
- * ## Order is not arbitrary
+ * Bloom runs on linear HDR values and tone mapping comes last; the other way round, bloom works on
+ * already-compressed colour and turns to grey haze. The renderer's own tone mapping is off
+ * (`SceneRoot`), or the image would be mapped twice.
  *
- * `DoF → Bloom → Vignette → ACES` — each step is a consequence of the one before:
+ * Depth of field and vignette belonged to the garage and are gone. Neither can touch the webcam
+ * feed, which is a separate element under this canvas, so all depth of field could blur was the car.
  *
- *  - **Depth of field before bloom**, so out-of-focus emissives bloom with their blurred
- *    footprint. Reversed, sharp bloom halos would sit on top of blurred geometry, which is a
- *    distinctly cheap look.
- *  - **Bloom before tone mapping**, operating on HDR linear values. Applied afterwards it works
- *    on already-compressed values and produces the flat grey haze NFR-VIS-1 explicitly rejects.
- *  - **Tone mapping last**, so nothing downstream can reintroduce clipping.
- *
- * ## Threshold bloom, not selective bloom (ADR-9)
- *
- * The luminance threshold sits at 1.0, so only HDR-range emissives bloom. Selective bloom would
- * give exact control but needs a second full scene pass — roughly +6 ms, more than this entire
- * 4 ms budget. Discipline in what exceeds 1.0 buys the same result for free.
- *
- * ## Tone mapping ownership
- *
- * The renderer's own tone mapping is disabled in `SceneRoot`; ACES is applied here as the final
- * pass instead. Leaving both enabled would tone-map twice — the classic washed-out,
- * low-contrast result that is easy to mistake for a lighting problem.
+ * Bloom is by luminance threshold rather than per object (ADR-9): selective bloom needs a second
+ * scene pass.
  */
 export function Effects() {
   const tier = useAppStore((state) => state.tier);
-  const settings = QUALITY_SETTINGS[tier];
 
-  const passes: ReactElement[] = [];
-
-  if (settings.depthOfField) {
-    passes.push(
-      <DepthOfField
-        key="dof"
-        focusDistance={EFFECTS_CONFIG.depthOfField.focusDistance}
-        focalLength={EFFECTS_CONFIG.depthOfField.focalLength}
-        bokehScale={EFFECTS_CONFIG.depthOfField.bokehScale}
-      />,
-    );
-  }
-
-  passes.push(
-    <Bloom
-      key="bloom"
-      luminanceThreshold={EFFECTS_CONFIG.bloom.luminanceThreshold}
-      luminanceSmoothing={EFFECTS_CONFIG.bloom.luminanceSmoothing}
-      intensity={EFFECTS_CONFIG.bloom.intensity}
-      levels={settings.bloomMipLevels}
-      mipmapBlur
-    />,
-    <Vignette
-      key="vignette"
-      offset={EFFECTS_CONFIG.vignette.offset}
-      darkness={EFFECTS_CONFIG.vignette.darkness}
-    />,
-    <ToneMapping key="tonemap" mode={ToneMappingMode.ACES_FILMIC} />,
-  );
-
-  /* Keyed by tier so a tier change rebuilds the chain cleanly. Multisampling and the effect set
-     both change with tier, and neither can be reconfigured in place. */
+  /* Keyed by tier: bloom levels cannot be reconfigured in place. Multisampling stays on at every
+     tier, because the car's outline against a real room is the first thing the eye checks. */
   return (
-    <EffectComposer key={tier} multisampling={tier === 'performance' ? 0 : 4}>
-      {passes}
+    <EffectComposer key={tier} multisampling={4}>
+      <Bloom
+        luminanceThreshold={EFFECTS_CONFIG.bloom.luminanceThreshold}
+        luminanceSmoothing={EFFECTS_CONFIG.bloom.luminanceSmoothing}
+        intensity={EFFECTS_CONFIG.bloom.intensity}
+        levels={QUALITY_SETTINGS[tier].bloomMipLevels}
+        mipmapBlur
+      />
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
   );
 }

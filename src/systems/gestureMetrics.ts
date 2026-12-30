@@ -1,4 +1,4 @@
-import { GESTURE_PARAMS, GESTURE_PRIORITY } from '../config/gesture.config';
+import { ACTIVE_GESTURES, GESTURE_PARAMS } from '../config/gesture.config';
 import type { GestureSystem } from '../gestures/GestureSystem';
 import type { IntentSystem } from '../intent/IntentSystem';
 import type { TrackingSignals } from '../perception/TrackingSignals';
@@ -34,7 +34,6 @@ export function createGestureMetricProvider(
     label: 'Gestures',
     order: MetricOrder.Gestures,
     collect(): Metric[] {
-      const evaluator = gestures.evaluatorFor(0);
       const state = gestures.state;
       /* Read at collect time, not subscribed: the overlay polls, and a store subscription here
          would pull a cold value into a hot path for no benefit. */
@@ -117,8 +116,12 @@ export function createGestureMetricProvider(
 
       /* Per-gesture confidences, so a recognizer that never crosses its threshold is visible
          rather than merely absent. */
-      for (const id of GESTURE_PRIORITY) {
-        const confidence = evaluator.confidenceOf(id);
+      for (const id of ACTIVE_GESTURES) {
+        /* Whichever hand is making it; slot 0 is always the left. */
+        const confidence = Math.max(
+          gestures.evaluatorFor(0).confidenceOf(id),
+          gestures.evaluatorFor(1).confidenceOf(id),
+        );
         metrics.push({
           id: `confidence-${id}`,
           label: id,
@@ -133,7 +136,7 @@ export function createGestureMetricProvider(
 }
 
 function ageStatus(age: number): MetricStatus {
-  if (age > 100) return 'warning';
   if (age > 200) return 'failure';
+  if (age > 100) return 'warning';
   return 'ok';
 }

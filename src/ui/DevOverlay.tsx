@@ -30,7 +30,8 @@ const STATUS_SYMBOL: Record<MetricStatus, string> = {
 
 export function DevOverlay() {
   const groups = useMetrics();
-  const [collapsed, setCollapsed] = useState(false);
+  /* Closed until asked for: open, it covers a third of the camera feed. */
+  const [collapsed, setCollapsed] = useState(true);
 
   const toggle = useCallback(() => {
     setCollapsed((value) => !value);

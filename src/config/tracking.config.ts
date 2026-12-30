@@ -53,6 +53,12 @@ export const TRACKING_CONFIG = {
   minTrackingConfidence: 0.5,
 
   /**
+   * How long a hand stays present without a fresh sample. Several inference intervals, so a dropped
+   * sample or two is bridged; short, so a hand that has gone does not keep gesturing.
+   */
+  handExpiryMs: 200 as Milliseconds,
+
+  /**
    * Tracking-loss grace window (FR-TRK-4). Loss is a pause, not a reset: state is retained and
    * the hologram eases to a neutral hover rather than vanishing.
    */
@@ -62,7 +68,7 @@ export const TRACKING_CONFIG = {
 } as const;
 
 /**
- * One Euro filter parameters (FR-REC-8).
+ * One Euro filter parameters (FR-REC-8). The filter is not currently wired in.
  *
  * A fixed low-pass forces a choice between jitter at rest and lag in motion. The One Euro
  * filter adapts its cutoff to speed and avoids the trade-off: `minCutoff` governs smoothing

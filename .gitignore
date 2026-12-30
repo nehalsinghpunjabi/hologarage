@@ -17,7 +17,6 @@ coverage/
 
 # Performance artefacts (generated, not source of truth)
 stats.html
-perf-report.json
 
 # Logs
 logs/

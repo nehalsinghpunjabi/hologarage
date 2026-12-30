@@ -98,6 +98,9 @@ export interface VehicleTransformConfig {
   readonly longestAxis: Metres;
   readonly rotation: { readonly x: number; readonly y: number; readonly z: number };
   readonly groundToOrigin: boolean;
+  /** Resting orientation as displayed: a three-quarter view, tipped slightly toward the viewer. */
+  readonly displayYaw: number;
+  readonly displayPitch: number;
 }
 
 export const VEHICLE_TRANSFORM: VehicleTransformConfig = {
@@ -110,6 +113,8 @@ export const VEHICLE_TRANSFORM: VehicleTransformConfig = {
   rotation: { x: 0, y: 0, z: 0 },
   /** Lifts the model so its lowest point sits at the anchor origin rather than its centre. */
   groundToOrigin: true,
+  displayYaw: -0.65,
+  displayPitch: 0.16,
 };
 
 /**

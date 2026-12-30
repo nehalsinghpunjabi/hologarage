@@ -31,7 +31,6 @@ export type FaultCode =
   /* Vehicle assets (FR-ERR-3, FR-AST-7). */
   | 'VEHICLE_MISSING'
   | 'VEHICLE_INVALID'
-  | 'VEHICLE_PARTS_INCOMPLETE'
   /* Rendering. */
   | 'WEBGL_CONTEXT_LOST'
   /* Audio (FR-AUD-1). */

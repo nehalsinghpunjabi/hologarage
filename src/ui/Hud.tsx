@@ -44,13 +44,9 @@ export function Hud() {
   const trackingStatus = useAppStore((state) => state.trackingStatus);
   const confidence = useAppStore((state) => state.confidence);
   const handCount = useAppStore((state) => state.handCount);
-  const lastDiscrete = useAppStore((state) => state.lastDiscrete);
   const activeContinuous = useAppStore((state) => state.activeContinuous);
-  const selected = useAppStore((state) => state.selected);
   const vehicleStatus = useAppStore((state) => state.vehicleStatus);
   const engineRunning = useAppStore((state) => state.engineRunning);
-
-  const gesture = activeContinuous ?? lastDiscrete;
 
   return (
     <Panel title="HoloGarage">
@@ -59,8 +55,7 @@ export function Hud() {
       <div className="readouts">
         <Readout label="FPS" value={fps > 0 ? fps.toFixed(0) : '—'} />
         <Readout label="Frame" value={frameP90 > 0 ? `${frameP90.toFixed(1)} ms` : '—'} />
-        <Readout label="Gesture" value={gesture ?? '—'} mono={false} />
-        <Readout label="Selected" value={selected ?? '—'} mono={false} />
+        <Readout label="Gesture" value={activeContinuous ?? '—'} mono={false} />
         <Readout
           label="Hands"
           value={handCount > 0 ? `${handCount} · ${CONFIDENCE_LABEL[confidence]}` : '—'}

@@ -154,7 +154,9 @@ export class WorkerTrackingSource implements HandTrackingSource {
   }
   #sample(data: WorkerSample): void {
     const sample: TrackingSample = {
-      timestamp: data.timestamp,
+      /* Into this thread's clock. Compared raw, every sample looked as old as the worker's start-up
+         delay — many seconds — which silently disabled interpolation between samples. */
+      timestamp: data.timestamp - performance.timeOrigin,
       inferenceMs: data.inferenceMs,
       handCount: data.handCount,
       landmarks: new Float32Array(data.landmarks),

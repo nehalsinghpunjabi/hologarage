@@ -56,14 +56,28 @@ function read(
   target.z = p[base + 2] ?? 0;
 }
 
-/** Distance between two world landmarks, expressed in palm spans. */
-function span(hand: ReadonlyHandFrame, from: number, to: number): number {
+function metres(hand: ReadonlyHandFrame, from: number, to: number): number {
   read(pointA, hand, from);
   read(pointB, hand, to);
-  return (
-    Math.hypot(pointA.x - pointB.x, pointA.y - pointB.y, pointA.z - pointB.z) /
-    Math.max(hand.palmSpan, 1e-4)
-  );
+  return Math.hypot(pointA.x - pointB.x, pointA.y - pointB.y, pointA.z - pointB.z);
+}
+
+/**
+ * The hand's own unit of length: palm width, or palm length when width has collapsed.
+ *
+ * Width alone is not stable. On photographs of real hands MediaPipe's palm width shrank from
+ * 0.07 m to 0.024 m as the palm turned, while wrist-to-knuckle length barely moved. Dividing by
+ * the collapsed width inflated every ratio threefold, so a pinch made side-on to the camera —
+ * the natural way to pinch — needed the fingertips a centimetre apart to register.
+ */
+function handScale(hand: ReadonlyHandFrame): number {
+  const length = metres(hand, Landmark.Wrist, Landmark.MiddleMcp);
+  return Math.max(hand.palmSpan, length * GESTURE_GEOMETRY.palmLengthToSpan, 1e-4);
+}
+
+/** Distance between two world landmarks, expressed in palm spans. */
+function span(hand: ReadonlyHandFrame, from: number, to: number): number {
+  return metres(hand, from, to) / handScale(hand);
 }
 
 /**
@@ -173,17 +187,10 @@ export function openPalm(hand: ReadonlyHandFrame, out: GestureScore): void {
     GESTURE_GEOMETRY.openPalmSpreadWeight *
       (1 - ramp(spread, GESTURE_GEOMETRY.openPalmSpread * 0.4, GESTURE_GEOMETRY.openPalmSpread));
 
-  /* The palm should be broadly toward the camera rather than edge-on. The absolute value accepts
-     the back of the hand: with four fingers extended that is still a deliberate open-hand gesture,
-     and it makes the term independent of the world-landmark z sign, which is not worth guessing.
-     Widened well past the old gate — "not edge-on" is the real requirement, not "square on". */
-  const facing = ramp(
-    Math.abs(hand.palm.normal.z),
-    GESTURE_GEOMETRY.palmFacingDot * 0.25,
-    GESTURE_GEOMETRY.palmFacingDot,
-  );
-
-  write(out, Math.min(openness, noneCurled, facing) * spreadBonus);
+  /* There is deliberately no "palm faces the camera" term. There used to be, and on photographs of
+     hands held perfectly flat-on MediaPipe's world landmarks still gave a palm normal of ~0 — so
+     the gate rejected the clearest open hands in the set. Extended fingers are the evidence. */
+  write(out, Math.min(openness, noneCurled) * spreadBonus);
 }
 
 export function pinch(hand: ReadonlyHandFrame, out: GestureScore): void {
@@ -268,7 +275,16 @@ export function thumbsUp(hand: ReadonlyHandFrame, out: GestureScore): void {
     GESTURE_GEOMETRY.thumbsUpVertical,
   );
 
-  write(out, Math.min(fingersCurled(hand), thumbExtension(hand), vertical));
+  /* Thumb *length* barely separates a thumbs-up from a fist: MediaPipe reports 0.79–1.09 spans for
+     one and 0.69–0.83 for the other. How far the tip stands clear of the index knuckle does:
+     0.84–1.06 against 0.36–0.50, measured on photographs (see `recordedHands.ts`). */
+  const clear = ramp(
+    span(hand, Landmark.ThumbTip, Landmark.IndexMcp),
+    GESTURE_GEOMETRY.thumbTucked,
+    GESTURE_GEOMETRY.thumbClear,
+  );
+
+  write(out, Math.min(fingersCurled(hand), clear, vertical));
 }
 
 export function point(hand: ReadonlyHandFrame, out: GestureScore): void {

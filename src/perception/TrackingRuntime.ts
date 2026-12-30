@@ -16,6 +16,9 @@ export class TrackingRuntime {
   /* Retry runs the runtime's own startup, not just the camera's — see `CameraService`. */
   readonly #camera = new CameraService(() => void this.start());
   #source: HandTrackingSource | null = null;
+  /* Bumped by every teardown, so a `start` still awaiting the camera or MediaPipe can tell that it
+     has been superseded and must not install itself over whatever replaced it. */
+  #attempt = 0;
   readonly #streamListeners = new Set<(stream: MediaStream | null) => void>();
   #system: PerceptionSystem | null = null;
   #unregister: (() => void) | null = null;
@@ -68,26 +71,32 @@ export class TrackingRuntime {
        `PerceptionSystem` still registered with the orchestrator, so two sources would write hand
        frames into two systems every frame. */
     this.#teardown();
+    const attempt = this.#attempt;
     useAppStore.getState().setTrackingStatus('initializing');
     try {
       const stream = await this.#camera.start();
+      if (attempt !== this.#attempt) return;
       /* Published before inference is wired: the feed is the backdrop now, so the user should see
          themselves the instant the camera opens rather than waiting on MediaPipe. */
       this.#emitStream();
-      this.#source = await this.#selectSource();
-      await this.#source.bind(stream);
-      this.#system = new PerceptionSystem(this.#source, this.#signals);
-      this.#unregister = this.#orchestrator.register(this.#system);
-      useAppStore.getState().setTrackingSource(this.#source.kind);
+      const source = await this.#selectSource();
+      if (attempt !== this.#attempt) {
+        source.dispose();
+        return;
+      }
+      await source.bind(stream);
+      this.#install(source);
+      useAppStore.getState().setTrackingSource(source.kind);
       useAppStore.getState().setTrackingStatus('ready');
       /* A retry that succeeds has to retract the failure it is retrying. Without this the fault
          raised by the previous attempt — "Hand tracking could not be initialized" — stayed in the
          HUD while tracking was demonstrably running, which is worse than no message at all. The
          worker fault clears only when the worker actually won; a fallback must keep saying so. */
       clearFault('TRACKING_UNAVAILABLE');
-      if (this.#source.kind === 'worker') clearFault('TRACKING_WORKER_FAILED');
+      if (source.kind === 'worker') clearFault('TRACKING_WORKER_FAILED');
       document.addEventListener('visibilitychange', this.#visibility);
     } catch (error) {
+      if (attempt !== this.#attempt) return;
       useAppStore.getState().setTrackingStatus('unavailable');
       report(
         'TRACKING_UNAVAILABLE',
@@ -97,6 +106,20 @@ export class TrackingRuntime {
       );
     }
   }
+
+  /** Uses a ready-made source in place of the camera. The performance gate drives the app this way. */
+  attach(source: HandTrackingSource): void {
+    this.#teardown();
+    this.#install(source);
+    useAppStore.getState().setTrackingStatus('ready');
+  }
+
+  #install(source: HandTrackingSource): void {
+    this.#source = source;
+    this.#system = new PerceptionSystem(source, this.#signals);
+    this.#unregister = this.#orchestrator.register(this.#system);
+  }
+
   dispose(): void {
     document.removeEventListener('visibilitychange', this.#visibility);
     this.#teardown();
@@ -107,6 +130,7 @@ export class TrackingRuntime {
 
   /** Releases whatever a previous `start` created. Safe to call when nothing was created. */
   #teardown(): void {
+    this.#attempt++;
     this.#unregister?.();
     this.#system?.dispose();
     this.#source?.dispose();

@@ -41,7 +41,6 @@ export class VehicleRuntime {
     store.setVehicleStatus('loading');
     clearFault('VEHICLE_MISSING');
     clearFault('VEHICLE_INVALID');
-    clearFault('VEHICLE_PARTS_INCOMPLETE');
 
     const started = performance.now();
     const outcome = await loadVehicle();
@@ -70,15 +69,11 @@ export class VehicleRuntime {
     state.setValidation(rig.validation);
     state.setVehicleStatus('ready');
 
-    /* Degradation is a warning, not a failure: the vehicle works, some features do not. The
-       wording names the asset as the cause because that is where the limitation lives. */
+    /* Missing optional parts are reported here and in the diagnostics overlay, not in the HUD: none
+       of the active gestures use them, and a permanent notice about doors nobody can open would sit
+       on top of the user's own camera feed. */
     if (rig.validation.degraded.length > 0) {
-      report(
-        'VEHICLE_PARTS_INCOMPLETE',
-        'warning',
-        `${VEHICLE_ASSET.label} loaded with reduced functionality.`,
-        rig.validation.degraded.join(' '),
-      );
+      console.info(`[HoloGarage] ${rig.validation.degraded.join(' ')}`);
     }
 
     console.info(

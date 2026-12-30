@@ -9,6 +9,9 @@
 | Date       | 2026-07-29                          |
 | Depends on | `PROJECT_SPEC.md` v0.1.0 (approved) |
 
+> **Read with [§19, Milestone 15](#milestone-15).** The structure below is the one in the code; the garage
+> environment it describes is not, and a few details changed on contact with real browsers and hands.
+
 `PROJECT_SPEC.md` defines **what** HoloGarage does. This document defines **how** it is built: module
 boundaries, ownership, data flow, and the reasoning behind each structural decision.
 
@@ -1399,3 +1402,34 @@ carries its own copy in its own chunk. Now imported dynamically, restoring §13.
 
 **`format:check` added to `npm run verify`.** The gate omitted it, which is how 23 files reached
 the repository violating the configured Prettier style. That omission dated from Milestone 4.
+
+### Milestone 15
+
+The product became camera-first, and the pipeline met real hands. What in this document that changed:
+
+| Section          | Says                                             | Now                                                                                                       |
+| ---------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| §2.1, §4.1, §6.3 | Environment, floor, fog, particles, camera drift | A `<video>` behind a transparent canvas; three lights; a fixed camera. The modules remain, unmounted      |
+| §4.4, AV-1       | Module worker with `OffscreenCanvas`             | A **classic** worker reading a transferred `ReadableStream<VideoFrame>` ([why](src/perception/README.md)) |
+| §4.4, §7, §13.1  | One Euro filter in the worker                    | Not wired. Interpolation and damping do the smoothing                                                     |
+| §7.3             | Tracking loss is a 500 ms pause                  | Presence itself expires after 200 ms without a sample; the car then holds its place for the 500 ms        |
+| §9               | Point, select, then grab a part                  | Dormant. A pinch holds the car, read directly from the evaluator by `HologramAnchorSystem`                |
+| §10.1            | Load, resolve, validate, normalize, patch        | Adds a merge step after validation (`mergeByMaterial.ts`)                                                 |
+| §12.1            | DoF → Bloom → Vignette → ACES                    | Bloom → ACES                                                                                              |
+| §13.4            | Reflections, shadow map                          | Neither                                                                                                   |
+
+> **ADR-17 — Hands are placed by casting through the scene camera**
+> **Why:** a fixed image-to-metres scale matches the picture at one window shape only, because the feed
+> is cropped to fill the window.
+> **Alternatives:** (a) letterbox the feed, making the scale constant; (b) recalibrate the scale per
+> window size; (c) undo the crop, then cast through the camera onto a plane.
+> **Decision:** (c), in `systems/stageProjection.ts`. It is exact at every shape and has nothing to
+> calibrate. The cost is that systems now read the scene camera, published through `Stage`.
+
+> **ADR-18 — Merge meshes at load, not in the offline adapter**
+> **Why:** 660 draw calls for a car with 19 materials.
+> **Alternatives:** (a) merge in `build/adaptVehicle.mjs`; (b) merge in `VehicleLoader`.
+> **Trade-offs:** (a) makes the file smaller and the load faster, but only for models that go through the
+> adapter, and ends its guarantee that vertex data passes through byte for byte. (b) costs a fraction of
+> the load on every visit.
+> **Decision:** (b). Any conforming model benefits, which is what the vehicle-agnostic loader is for.

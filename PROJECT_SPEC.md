@@ -9,6 +9,12 @@
 | Date       | 2026-07-29                    |
 | Supersedes | —                             |
 
+> **Superseded in part.** This is the original specification, kept as the record of what was asked for.
+> The product became camera-first: the webcam is the background, there is no garage, and three gestures
+> are active. That replaces FR-TRK-6, FR-CAM-1/2/4/5 and NFR-VIS-2/4, and leaves selection, doors and
+> audio unbuilt or dormant. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) lists every requirement that is
+> not met.
+
 This document defines **what** HoloGarage is and **why** each behaviour is required. It does not
 define module structure, ownership, or data flow — that is `ARCHITECTURE.md` (Milestone 2). Every
 requirement here carries a stable ID so later milestones and code can cite it.

@@ -8,16 +8,24 @@ Full rationale lives in `ARCHITECTURE.md` §8; this document is the operational 
 
 ## Vocabulary
 
-| Gesture        | Kind        | Definition                                                           | Requirement |
-| -------------- | ----------- | -------------------------------------------------------------------- | ----------- |
-| `openPalm`     | discrete    | All five digits extended, fingers spread, palm flat-on to the camera | FR-GST-1    |
-| `pinch`        | continuous  | Thumb and index tips close **with the index extended**               | FR-GST-2    |
-| `fist`         | discrete    | Every finger curled **and the thumb folded**                         | FR-GST-5    |
-| `peace`        | discrete    | Index and middle extended and separated; ring and pinky curled       | FR-GST-6    |
-| `threeFingers` | discrete    | Index, middle and ring extended; pinky curled                        | FR-GST-7    |
-| `thumbsUp`     | discrete    | Fingers curled, thumb extended and pointing against image gravity    | FR-GST-8    |
-| `point`        | continuous  | Index extended; middle, ring and pinky curled; thumb unconstrained   | FR-GST-9    |
-| `wristRoll`    | **channel** | Signed roll angle of the palm frame, in radians                      | FR-GST-4    |
+**Active** — what the app listens for (`ACTIVE_GESTURES` in `config/gesture.config.ts`):
+
+| Gesture     | Kind        | Does                         | Definition                                                                             |
+| ----------- | ----------- | ---------------------------- | -------------------------------------------------------------------------------------- |
+| `openPalm`  | discrete    | Summons the car              | Four fingers extended on average, none curled. Thumb and palm direction do not matter  |
+| `pinch`     | continuous  | Holds the car while it lasts | Thumb and index tips close **with the index extended**                                 |
+| `thumbsUp`  | discrete    | Starts the engine            | Fingers curled, thumb tip clear of the index knuckle, thumb pointing up in the picture |
+| `wristRoll` | **channel** | Turns the car during a pinch | Signed angle of the knuckle line, in radians                                           |
+
+**Dormant** — implemented and tested, never scored. They drive doors the supplied model does not have,
+or selection this version does not use, and every active gesture is one more thing to misread:
+
+| Gesture        | Kind       | Definition                                                         |
+| -------------- | ---------- | ------------------------------------------------------------------ |
+| `fist`         | discrete   | Every finger curled and the thumb folded                           |
+| `peace`        | discrete   | Index and middle extended and separated; ring and pinky curled     |
+| `threeFingers` | discrete   | Index, middle and ring extended; pinky curled                      |
+| `point`        | continuous | Index extended; middle, ring and pinky curled; thumb unconstrained |
 
 ### Kinds
 
@@ -36,9 +44,11 @@ Each recognizer is a **pure function** of one `HandFrame` that writes into a cal
 score. It holds no state, knows nothing of time, and knows nothing of the vehicle — which is what
 makes the whole vocabulary testable against fixtures with no camera, no GPU and no scene.
 
-Every distance is measured on **world landmarks** (metres) and divided by **palm span** (index MCP
-to pinky MCP), so a threshold means the same thing whether the user's hand is near the camera or
-far from it, large or small (FR-REC-5).
+Every distance is measured on **world landmarks** (metres) and divided by the hand's own size, so a
+threshold means the same thing near the camera or far from it, for a large hand or a small one
+(FR-REC-5). That size is the palm width (index MCP to pinky MCP), or 0.72 × palm length if greater:
+MediaPipe's palm width collapses to a third when a hand turns side-on, and dividing by it inflated
+every ratio.
 
 Measurements are mapped onto `[0,1]` by a linear ramp between two configured thresholds, so a
 confidence of 0.9 means the same thing in every recognizer and arbitration between them is
@@ -61,9 +71,10 @@ required terms, and each pair disagrees on at least one term.
 The loser therefore collapses toward zero rather than trailing narrowly, which matters because
 arbitration between near-equal scores is decided by noise.
 
-Conjunctions use `min`, never a mean. A mean lets one strongly-extended finger be outvoted by the
-others: with an averaged fist score, a pointing hand had three of four fingers curled, averaged
-0.75, cleared the fist threshold, and fired alongside `point`.
+Conjunctions use `min`, not a mean: averaged, a pointing hand had three of four fingers curled,
+scored 0.75 and fired as a fist. `openPalm` is the exception. It has no neighbour one finger away, and
+as a `min` of seven terms it failed whenever any one was imperfect — so it averages the four fingers
+and separately requires that none is curled.
 
 ## Arbitration and temporal gating
 
@@ -89,24 +100,37 @@ the other's gestures.
 
 Every threshold is data in `config/gesture.config.ts`. No recognizer contains a numeric literal.
 
-| Group               | Controls                                                          |
-| ------------------- | ----------------------------------------------------------------- |
-| `GESTURE_PARAMS`    | Per-gesture detection, release, hold and cooldown                 |
-| `GESTURE_GEOMETRY`  | Finger and thumb extension bands, pinch distances, spread, facing |
-| `GESTURE_PRIORITY`  | Deterministic tie-break order                                     |
-| `GESTURE_SMOOTHING` | Confidence smoothing alpha                                        |
+| Group               | Controls                                                        |
+| ------------------- | --------------------------------------------------------------- |
+| `GESTURE_PARAMS`    | Per-gesture detection, release, hold and cooldown               |
+| `GESTURE_GEOMETRY`  | Finger and thumb bands, pinch distances, spread                 |
+| `GESTURE_PRIORITY`  | Deterministic tie-break order                                   |
+| `GESTURE_SMOOTHING` | Confidence smoothing alpha                                      |
+| `GRAB_CONFIG`       | When a pinch takes and drops the car, how far a wrist turn goes |
+
+To tune against your own hand: `npm run dev`, open **Diagnostics** (top right), and read the live
+confidence of each gesture while you hold the pose.
+
+| Symptom                               | Look at                                                                                       |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Pose held, confidence just short      | That gesture's `detectionThreshold` in `GESTURE_PARAMS`                                       |
+| Pose held, confidence near 0          | A definition does not fit your hand: `GESTURE_GEOMETRY`. Lowering the threshold will not help |
+| Confidence fine, but it does not fire | `holdMs`, or another gesture is winning                                                       |
+| The car drops out of a pinch          | Lower `GRAB_CONFIG.release`                                                                   |
+| `Hands` flickers between 0 and 1      | Light and distance, not thresholds                                                            |
 
 ## Adding a gesture (FR-GST-14)
 
-Exactly three files change:
+1. Add its name to `GestureId` in `types/gesture.ts`. The compiler then points at everything below.
+2. Write the recognizer in `gestures/recognizers.ts`.
+3. Register it in `gestures/GestureRegistry.ts`.
+4. In `config/gesture.config.ts`: a `GESTURE_PARAMS` block, a place in `GESTURE_PRIORITY`, any new
+   geometry constants, and its name in `ACTIVE_GESTURES`.
+5. Say what it means: a case in `intent/IntentResolver.ts`.
+6. Give it a line in `ui/GestureCheatSheet.tsx`, or nobody will know it exists.
 
-1. A new recognizer function in `gestures/recognizers.ts`.
-2. One entry in `gestures/GestureRegistry.ts`.
-3. One `GESTURE_PARAMS` block in `config/gesture.config.ts` (plus any new geometry constants).
-
-No scene, render, vehicle or UI code is touched. Adding a gesture to the `GestureId` union is the
-only type change; the evaluator, intent resolver and overlay pick it up automatically. If a change
-requires more than this, the seam has been broken.
+The evaluator, the diagnostics overlay and the systems need no change. If the new gesture needs a new
+_behaviour_, that is a new intent and a handler in `systems/IntentDispatcher.ts`.
 
 Add fixtures alongside it: a canonical positive pose, negatives against every existing gesture, a
 borderline case, and — if it neighbours an existing gesture — an explicit confusion-pair test.
@@ -124,17 +148,21 @@ test built on them would be green while measuring the wrong thing.
 Coverage: positive, negative, borderline, left/right, scale-invariance, noisy landmarks, partial
 occlusion, gesture transitions and rapid motion.
 
-## Assumptions and limitations
+### Photographed hands
 
-Fixtures are geometrically plausible, not recorded. They exercise recognizer **logic** —
-thresholds, discrimination, invariance, noise tolerance — deterministically and without hardware.
+`recordedHands.test.ts` runs the active gestures on landmarks MediaPipe produced from photographs of
+real hands: a thumbs-up, fist, victory sign, pointing finger and two open hands, each rotated up to
+±30°, mirrored, shrunk, and blurred in the dark — 60 in all. Every open palm and thumbs-up is
+recognized, and nothing fires on a hand showing something else.
 
-They cannot substitute for real hands. **Threshold tuning against recorded MediaPipe landmarks
-remains outstanding**, along with webcam lighting, motion blur and genuine occlusion. Two specific
-items need hardware confirmation:
+They earned their place. Synthetic fixtures had all passed while a fist came within 0.1 of starting
+the engine and flat, well-lit open palms were being rejected.
 
-- The sign convention of MediaPipe's world-landmark z axis. `openPalm` currently tests
-  `|normal.z|`, which accepts the back of the hand as well as the palm; a signed test would be
-  tighter but guessing the sign would make the gesture fail silently on real input.
-- Thumb verticality is measured in normalized image space, whose axes are scaled by frame width
-  and height independently. The anisotropy is small at 16:9 but should be confirmed.
+## What is still unknown
+
+- **No reliability figure exists.** Six photographs are a sanity check. Moving hands, motion blur and
+  bad light on a live webcam are untested.
+- **`pinch` has only synthetic fixtures.** None of the photographs shows one. If a gesture needs tuning
+  first, it is likely this one.
+- Thumb direction is measured in normalized image space, whose axes scale separately, so at 16:9 a
+  leaning thumb reads as slightly more upright than it is.

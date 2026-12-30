@@ -163,9 +163,11 @@ describe('recognizers — negative fixtures', () => {
     expect(confidenceOf('openPalm', pointing)).toBeLessThan(threshold('openPalm'));
   });
 
-  it('openPalm rejects a palm turned edge-on to the camera', () => {
+  it('openPalm does not depend on the palm normal', () => {
+    /* A deliberate reversal: on real flat-on hands MediaPipe's normal can read ~0, so gating on it
+       rejected the clearest open palms (see `recordedHands.test.ts`). */
     const edgeOn = pose({ ...POSES.openPalm, facing: 0.1 });
-    expect(confidenceOf('openPalm', edgeOn)).toBeLessThan(threshold('openPalm'));
+    expect(confidenceOf('openPalm', edgeOn)).toBeGreaterThanOrEqual(threshold('openPalm'));
   });
 
   it('thumbsUp rejects a sideways thumb', () => {

@@ -11,6 +11,7 @@ export const QUALITY_SETTINGS: Readonly<Record<QualityTier, QualitySettings>> = 
   performance: {
     tier: 'performance',
     maxPixelRatio: 1.0,
+    maxPixels: 1280 * 720,
     shadowMapSize: 1024,
     reflectionResolution: 256,
     bloomMipLevels: 3,
@@ -21,6 +22,7 @@ export const QUALITY_SETTINGS: Readonly<Record<QualityTier, QualitySettings>> = 
   balanced: {
     tier: 'balanced',
     maxPixelRatio: 1.5,
+    maxPixels: 1920 * 1080,
     shadowMapSize: 2048,
     reflectionResolution: 512,
     bloomMipLevels: 5,
@@ -31,6 +33,7 @@ export const QUALITY_SETTINGS: Readonly<Record<QualityTier, QualitySettings>> = 
   high: {
     tier: 'high',
     maxPixelRatio: 2.0,
+    maxPixels: 2560 * 1440,
     shadowMapSize: 4096,
     reflectionResolution: 1024,
     bloomMipLevels: 6,
