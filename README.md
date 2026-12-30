@@ -11,8 +11,8 @@ your hand and it follows. No keyboard, mouse or controller.
 
 Browser only. No backend. The video never leaves your device.
 
-**Status:** all 16 milestones are closed, with some features waived rather than built — sound, spawn
-particles, and doors among them. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) lists every one. The
+**Status:** all 16 milestones are closed, with some features waived rather than built, doors
+among them. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) lists every one. The
 gestures work on photographs of real hands; they have not yet been measured on a live webcam.
 
 ---

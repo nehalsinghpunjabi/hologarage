@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { Group } from 'three';
 import { SPATIAL_CONFIG } from '../config/spatial.config';
 import { useServices } from '../hooks/services';
+import { SpawnParticles } from './SpawnParticles';
 
 /**
  * The vehicle's transform chain (ARCHITECTURE.md §6.3).
@@ -46,7 +47,9 @@ export function VehicleScene() {
       position={[0, SPATIAL_CONFIG.neutralHoverHeight, 0]}
     >
       <group ref={floatRef} name="FloatOffset">
-        <group ref={orientationRef} name="VehicleOrientation" />
+        <group ref={orientationRef} name="VehicleOrientation">
+          <SpawnParticles />
+        </group>
       </group>
     </group>
   );

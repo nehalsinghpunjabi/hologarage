@@ -9,6 +9,7 @@ import { DevOverlay } from './ui/DevOverlay';
 import { FaultList } from './ui/FaultList';
 import { GestureCheatSheet } from './ui/GestureCheatSheet';
 import { Hud } from './ui/Hud';
+import { SoundButton } from './ui/SoundButton';
 
 /* Folds to `null` in production, which removes the module as well as the element. */
 const GateSession =
@@ -55,6 +56,7 @@ export function App() {
               <FaultList />
             </div>
             <div className="overlay overlay--bottom">
+              <SoundButton />
               <GestureCheatSheet />
             </div>
           </ErrorBoundary>

@@ -125,8 +125,16 @@ export function createSpawnTimeline(progress = createSpawnProgress()): SpawnTime
     ms(SPAWN_PHASES.solidify[0]),
   );
 
-  /* Overall materialization runs the whole length, driving the material dissolve. */
-  timeline.to(progress, { materialize: 1, duration: ms(SPAWN_DURATION_MS), ease: 'none' }, 0);
+  /* The surface starts rising once the particles have formed the silhouette it rises through. */
+  timeline.to(
+    progress,
+    {
+      materialize: 1,
+      duration: ms(SPAWN_DURATION_MS - SPAWN_PHASES.wireframe[0]),
+      ease: 'none',
+    },
+    ms(SPAWN_PHASES.wireframe[0]),
+  );
 
   return {
     progress,

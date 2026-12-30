@@ -22,8 +22,10 @@ export interface VehicleNodes {
   float: Object3D | null;
   /** User-driven rotation (FR-GST-4/12). */
   orientation: Object3D | null;
+  /** The spawn particles, shown only while a spawn is playing (FR-SPN-1). */
+  particles: Object3D | null;
 }
 
 export function createVehicleNodes(): VehicleNodes {
-  return { anchor: null, float: null, orientation: null };
+  return { anchor: null, float: null, orientation: null, particles: null };
 }

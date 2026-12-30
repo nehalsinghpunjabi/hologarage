@@ -6,6 +6,7 @@ import {
 import { useAppStore } from '../state/store';
 import type { FrameSystem } from '../types/system';
 import type { Milliseconds, Seconds } from '../types/units';
+import type { VehicleNodes } from './vehicleNodes';
 import type { VehicleRuntime } from './VehicleRuntime';
 
 /**
@@ -29,11 +30,20 @@ export class SpawnSystem implements FrameSystem {
 
   readonly #vehicle: VehicleRuntime;
   readonly #timeline: SpawnTimeline;
+  readonly #nodes: VehicleNodes;
+  /** The timeline as shader uniforms, for the spawn particles. */
+  readonly uniforms = {
+    uGather: { value: 0 },
+    uSpiral: { value: 0 },
+    uMaterialize: { value: 0 },
+    uPulse: { value: 0 },
+  };
   #startedAt: Milliseconds | null = null;
   #complete = false;
 
-  constructor(vehicle: VehicleRuntime) {
+  constructor(vehicle: VehicleRuntime, nodes: VehicleNodes) {
     this.#vehicle = vehicle;
+    this.#nodes = nodes;
     this.#timeline = createSpawnTimeline();
   }
 
@@ -79,7 +89,13 @@ export class SpawnSystem implements FrameSystem {
 
     const elapsedMs = performance.now() - this.#startedAt;
     this.#timeline.seek(elapsedMs);
-    rig.uniforms.uMaterialize.value = this.#timeline.progress.materialize;
+    const { gather, spiral, materialize, pulse } = this.#timeline.progress;
+    rig.uniforms.uMaterialize.value = materialize;
+    this.uniforms.uGather.value = gather;
+    this.uniforms.uSpiral.value = spiral;
+    this.uniforms.uMaterialize.value = materialize;
+    this.uniforms.uPulse.value = pulse;
+    if (this.#nodes.particles !== null) this.#nodes.particles.visible = pulse < 1;
 
     if (!this.#complete && elapsedMs >= SPAWN_DURATION_MS) {
       this.#complete = true;

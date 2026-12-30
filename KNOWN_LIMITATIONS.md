@@ -48,15 +48,14 @@ open palm, spawned the car, tracked the hand, and started the engine on a thumbs
 Specified, not built, and not needed by the three-gesture version. [ROADMAP.md](ROADMAP.md) says where
 each would go.
 
-| Requirement                                                                           | State                                                                                                      |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Sound (FR-AUD-*)                                                                      | None. The engine is silent                                                                                 |
-| Spawn particles and pulse (FR-SPN-1)                                                  | The dissolve is the whole effect. The timeline produces `gather`, `spiral` and `pulse`; nothing reads them |
-| Selecting and dragging individual parts (FR-SEL-*, FR-GST-3/10/11)                    | Selection, wheels and doors have controllers, all dormant. A pinch always holds the whole car              |
-| Two-hand scaling (FR-GST-13)                                                          | Not started                                                                                                |
-| One Euro landmark filtering (FR-REC-8)                                                | `OneEuroFilter` exists and is tested, but nothing uses it. Interpolation and damping do the smoothing      |
-| Garage, floor, fog, reflections, depth of field, camera drift (FR-CAM-*, NFR-VIS-2/4) | Superseded by the camera-first design. The scene modules remain, unmounted                                 |
-| No full-screen webcam background (FR-TRK-6)                                           | Reversed: the webcam _is_ the background                                                                   |
+| Requirement                                                                           | State                                                                                                                                          |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sound (FR-AUD-*)                                                                      | Spawn, engine and mute only; no door or selection cues. Sound needs one click or key press first, because browsers do not count a hand gesture |
+| Selecting and dragging individual parts (FR-SEL-*, FR-GST-3/10/11)                    | Selection, wheels and doors have controllers, all dormant. A pinch always holds the whole car                                                  |
+| Two-hand scaling (FR-GST-13)                                                          | Not started                                                                                                                                    |
+| One Euro landmark filtering (FR-REC-8)                                                | `OneEuroFilter` exists and is tested, but nothing uses it. Interpolation and damping do the smoothing                                          |
+| Garage, floor, fog, reflections, depth of field, camera drift (FR-CAM-*, NFR-VIS-2/4) | Superseded by the camera-first design. The scene modules remain, unmounted                                                                     |
+| No full-screen webcam background (FR-TRK-6)                                           | Reversed: the webcam _is_ the background                                                                                                       |
 
 ---
 

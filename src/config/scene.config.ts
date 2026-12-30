@@ -174,6 +174,15 @@ export const PARTICLE_CONFIG = {
  * keeps NFR-VIS-1 satisfiable with a single pass. Selective bloom would cost a full extra
  * scene render — more than the entire B-3 budget.
  */
+/** The particles the car assembles from. Counts per tier are in `performance.config.ts`. */
+export const SPAWN_PARTICLES = {
+  /** Mean diameter. */
+  size: 0.0032 as Metres,
+  color: '#5cc4ff',
+  /** Above 1 so they bloom. */
+  brightness: 1.8,
+} as const;
+
 export const EFFECTS_CONFIG = {
   bloom: {
     luminanceThreshold: 1.0,

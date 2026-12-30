@@ -5,6 +5,24 @@ raised or resolved (PERFORMANCE_BUDGET.md §16.2).
 
 ---
 
+## Engine sound and spawn particles
+
+**Sound**, all synthesized (`systems/AudioSystem.ts`): a cue for the spawn, then starter motor, rev and
+idle on thumbs-up, heard from where the car is on screen. A button mutes it. Browsers allow no sound until
+a click or key press, so the button says "Click for sound" until then; an engine already running joins in
+at idle.
+
+**Particles** (`scene/SpawnParticles.tsx`): a cloud spirals into the shape of the car, the surface rises
+through it, and a ring leaves with the pulse. One draw call during the spawn, none after. The surface now
+starts rising at 450 ms instead of 0, so the particles have a shape to be replaced in.
+
+**Mistake worth not repeating.** The first version drew nothing, with every test passing. React Three Fiber
+_copies_ uniforms passed as a JSX prop, so values written to the originals never reach the shader. A uniform
+that something outside React writes to needs a material built with `new ShaderMaterial`. The unmounted
+`AmbientParticles` has the same fault.
+
+---
+
 ## Milestones 15 and 16 — optimization and documentation
 
 **Performance.** 1,344 draw calls to about 40, and 10 FPS to 60 on a laptop with integrated graphics.

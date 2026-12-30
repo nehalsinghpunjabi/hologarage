@@ -197,6 +197,13 @@ result into the range a screen can show.
 The spawn itself is a one-second GSAP timeline. GSAP normally runs on its own clock; here it is paused
 and moved by the frame loop, so there is only one clock.
 
+The particles that gather first are the same trick on another shader. Each has a random spot on the car's
+surface and works out its own path there on the graphics card (`src/scene/SpawnParticles.tsx`).
+
+The sound is made the same way, from rules rather than recordings. A V8 at idle fires about 63 times a
+second, which is a low note; `src/systems/engineVoice.ts` builds that note, roughens it, and bends its
+pitch through the start.
+
 ## 10. How it stays fast
 
 A 60 FPS frame is 16.7 ms. The ideas that mattered, with measurements in

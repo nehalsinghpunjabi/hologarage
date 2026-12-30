@@ -440,6 +440,22 @@ body {
   align-items: center;
 }
 
+.sound {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.82);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.sound:hover,
+.sound:focus-visible {
+  border-color: var(--text-dim);
+}
+
 .cheatsheet {
   display: flex;
   flex-wrap: wrap;

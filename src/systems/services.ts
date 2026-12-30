@@ -18,6 +18,7 @@ import { createStage, type Stage } from './stageProjection';
 import { SpawnSystem } from './SpawnSystem';
 import { HologramAnchorSystem } from './HologramAnchorSystem';
 import { SelectionSystem } from './SelectionSystem';
+import { AudioSystem } from './AudioSystem';
 import { DoorController } from './DoorController';
 import { EngineController } from './EngineController';
 import { WheelController } from './WheelController';
@@ -108,7 +109,7 @@ export function createAppServices(): AppServices {
     vehicle.dispose();
   }, 'vehicleRuntime');
 
-  const spawn = new SpawnSystem(vehicle);
+  const spawn = new SpawnSystem(vehicle, vehicleNodes);
   const anchor = new HologramAnchorSystem(tracking, vehicleNodes, gestures, stage);
   const selection = new SelectionSystem(tracking, vehicle, gestures, stage);
   const doors = new DoorController(vehicle);
@@ -124,6 +125,12 @@ export function createAppServices(): AppServices {
   disposal.addFn(orchestrator.register(doors), 'doorController');
   disposal.addFn(orchestrator.register(engine), 'engineController');
   disposal.addFn(orchestrator.register(wheels), 'wheelController');
+
+  const audio = new AudioSystem(spawn, engine, vehicleNodes, stage);
+  disposal.addFn(() => {
+    audio.dispose();
+  }, 'audioSystem');
+  disposal.addFn(orchestrator.register(audio), 'audioSystemFrame');
 
   disposal.addFn(
     intents.subscribe(createIntentDispatcher({ spawn, doors, engine, wheels, selection })),
