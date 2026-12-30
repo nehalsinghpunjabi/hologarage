@@ -5,6 +5,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   Vector3,
+  type Material,
   type MeshPhysicalMaterial,
   type MeshStandardMaterial,
   type Object3D,
@@ -165,10 +166,19 @@ function buildProxy(id: PartId, bounds: Box3, index: number): Mesh | null {
   return proxy;
 }
 
+/** True of physical materials too, which extend the standard one. */
+function isStandard(material: Material): material is MeshStandardMaterial {
+  return (material as Partial<MeshStandardMaterial>).isMeshStandardMaterial === true;
+}
+
+function isPhysical(material: MeshStandardMaterial): material is MeshPhysicalMaterial {
+  return (material as Partial<MeshPhysicalMaterial>).isMeshPhysicalMaterial === true;
+}
+
 function collectMaterials(root: Object3D): MeshStandardMaterial[] {
   const seen = new Set<MeshStandardMaterial>();
   forEachMesh(root, (mesh) => {
-    for (const material of materialsOf(mesh)) seen.add(material as MeshStandardMaterial);
+    for (const material of materialsOf(mesh)) if (isStandard(material)) seen.add(material);
   });
   return [...seen];
 }
@@ -183,9 +193,7 @@ function collectMaterials(root: Object3D): MeshStandardMaterial[] {
  */
 function disableTransmission(materials: readonly MeshStandardMaterial[]): void {
   for (const material of materials) {
-    if ((material as Partial<MeshPhysicalMaterial>).transmission) {
-      (material as MeshPhysicalMaterial).transmission = 0;
-    }
+    if (isPhysical(material)) material.transmission = 0;
   }
 }
 

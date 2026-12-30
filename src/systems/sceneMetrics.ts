@@ -6,7 +6,6 @@ import {
   TRIANGLE_BUDGET,
   classify,
   type Budget,
-  type BudgetStatus,
 } from '../config/performance.config';
 import { QUALITY_SETTINGS } from '../config/quality.config';
 import { useAppStore } from '../state/store';
@@ -44,8 +43,7 @@ const ANIMATION_STAGES = [
  */
 
 function statusOf(value: number, budget: Budget): MetricStatus {
-  const status: BudgetStatus = classify(value, budget);
-  return status;
+  return classify(value, budget);
 }
 
 function budgetDetail(budget: Budget, unit: string): string {

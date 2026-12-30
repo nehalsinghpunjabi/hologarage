@@ -49,11 +49,14 @@ export function texturesOf(material: Material): TextureLike[] {
   return found;
 }
 
+/** `Partial<Mesh>` because `Object3D` has no `isMesh`, and most nodes are not meshes. */
+function isMesh(node: Object3D): node is Mesh {
+  return (node as Partial<Mesh>).isMesh === true;
+}
+
 /** Visits every mesh in a subtree. */
 export function forEachMesh(root: Object3D, visit: (mesh: Mesh) => void): void {
   root.traverse((node) => {
-    /* `Partial<Mesh>` because `Object3D` has no `isMesh`; casting straight to `Mesh` would make
-       the guard look statically true and hide the fact that most nodes are not meshes. */
-    if ((node as Partial<Mesh>).isMesh === true) visit(node as Mesh);
+    if (isMesh(node)) visit(node);
   });
 }
