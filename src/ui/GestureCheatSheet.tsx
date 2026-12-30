@@ -46,6 +46,21 @@ export function GestureCheatSheet() {
           <span className="cheat__action">{entry.action}</span>
         </div>
       ))}
+      {/* CC BY 4.0 asks for this wherever the model is shown. */}
+      <p className="cheatsheet__credit">
+        <a
+          href="https://sketchfab.com/3d-models/2015-koenigsegg-agera-rs-1909b03f6f5041aba88426a4bde560b9"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Car model
+        </a>{' '}
+        by Ddiaz Design,{' '}
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+          CC BY 4.0
+        </a>
+        , modified
+      </p>
     </div>
   );
 }

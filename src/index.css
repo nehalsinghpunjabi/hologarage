@@ -469,6 +469,18 @@ body {
   pointer-events: auto;
 }
 
+.cheatsheet__credit {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 10px;
+  text-align: center;
+  opacity: 0.55;
+}
+
+.cheatsheet__credit a {
+  color: inherit;
+}
+
 .cheat {
   display: flex;
   flex-direction: column;

@@ -44,6 +44,11 @@ npm run dev
 Then open http://localhost:5173 and allow the camera. `localhost` is a secure context, which the camera
 API requires — serving over plain `http://` on any other host will not work.
 
+## Deploying to Vercel
+
+Import the repository at [vercel.com/new](https://vercel.com/new) and press **Deploy**. `vercel.json` holds
+every setting, and there are no environment variables. Vercel serves over HTTPS, which the camera needs.
+
 ## Troubleshooting
 
 | Problem                                   | Try                                                                                                                            |
@@ -125,3 +130,14 @@ system-owned, never in React) or **cold** (discrete, semantic, in Zustand, ≤ 1
 gesture recognition and vehicle behaviour sits an **intent layer**, so recognizers never learn
 what a door is and systems never learn what MediaPipe is. Layers form a strict DAG enforced by
 lint rather than convention — an illegal import fails the build.
+
+## Credits
+
+[2015 Koenigsegg Agera RS](https://sketchfab.com/3d-models/2015-koenigsegg-agera-rs-1909b03f6f5041aba88426a4bde560b9)
+by [Ddiaz Design](https://sketchfab.com/ddiaz-design), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: the wheels, calipers, doors, hood and
+engine cover were separated so that they can move.
+
+Hand tracking by [MediaPipe](https://github.com/google-ai-edge/mediapipe), Apache 2.0.
+
+An unofficial fan project, not affiliated with Koenigsegg.
