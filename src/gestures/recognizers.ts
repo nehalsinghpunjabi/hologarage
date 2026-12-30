@@ -112,39 +112,78 @@ function fingersCurled(hand: ReadonlyHandFrame): number {
   );
 }
 
+/**
+ * An open hand held up to the camera — the demo's spawn gesture, and the one that must not fail.
+ *
+ * ## Why this is a mean and not a `min`
+ *
+ * Every other recognizer here expresses a conjunction with `min`, and for discriminating between
+ * similar poses that is right. For `openPalm` it was the defect. The previous version took the
+ * `min` of five finger extensions, a spread term and a facing term: a **seven-way conjunction**
+ * where any single weak term dragged the whole score to zero. One relaxed ring finger, a thumb
+ * tucked slightly, a hand tilted a few degrees off axis — each independently killed the gesture,
+ * which is precisely the "slightly bent fingers / imperfect extension / moderate camera angles"
+ * failure this had to tolerate. Lowering the thresholds would not have fixed it; the brittleness
+ * was in the aggregation, and a lower `min` is still a `min`.
+ *
+ * So openness is now the **mean** of the four fingers: evidence that accumulates rather than a
+ * chain that breaks at its weakest link. One bent finger costs about a quarter of the score
+ * instead of all of it.
+ *
+ * ## What still has to hold
+ *
+ * A mean alone would accept poses it must not — three curled fingers and one extended averages
+ * respectably, and that is a `point`. So a single floor survives: **no finger may be fully
+ * curled.** That is what separates an open hand from a fist, a point or a pinch, and it is a
+ * genuine discriminator rather than a strictness knob.
+ *
+ * The **thumb is excluded entirely.** People hold an open hand with the thumb splayed, alongside
+ * the palm, or half-tucked, and all three are unambiguously an open hand. It contributed nothing
+ * to discrimination — no competing gesture in the active set has four extended fingers — while
+ * being the most variable measurement of the five.
+ *
+ * Spread is demoted from a gate to a mild **bonus**: fingers held together is still an open hand,
+ * so it should shade confidence rather than veto the gesture.
+ */
 export function openPalm(hand: ReadonlyHandFrame, out: GestureScore): void {
-  const fingers = Math.min(
-    extension(hand, Landmark.IndexMcp, Landmark.IndexTip),
-    extension(hand, Landmark.MiddleMcp, Landmark.MiddleTip),
-    extension(hand, Landmark.RingMcp, Landmark.RingTip),
-    extension(hand, Landmark.PinkyMcp, Landmark.PinkyTip),
-    thumbExtension(hand),
+  const index = extension(hand, Landmark.IndexMcp, Landmark.IndexTip);
+  const middle = extension(hand, Landmark.MiddleMcp, Landmark.MiddleTip);
+  const ring = extension(hand, Landmark.RingMcp, Landmark.RingTip);
+  const pinky = extension(hand, Landmark.PinkyMcp, Landmark.PinkyTip);
+
+  const openness = (index + middle + ring + pinky) / 4;
+
+  /* The one hard floor: a fully curled finger means this is some other pose. Deliberately
+     generous — it rejects a curled finger, not an imperfectly straight one. */
+  const weakest = Math.min(index, middle, ring, pinky);
+  const noneCurled = ramp(
+    weakest,
+    GESTURE_GEOMETRY.openPalmMinFinger * 0.4,
+    GESTURE_GEOMETRY.openPalmMinFinger,
   );
 
-  /* Spread separates a flat open palm from four fingers held together. */
+  /* Spread separates a splayed palm from fingers held together — a shading term, never a gate. */
   const spread =
     (span(hand, Landmark.IndexTip, Landmark.MiddleTip) +
       span(hand, Landmark.MiddleTip, Landmark.RingTip) +
       span(hand, Landmark.RingTip, Landmark.PinkyTip)) /
     3;
-  const spreadScore = ramp(
-    spread,
-    GESTURE_GEOMETRY.openPalmSpread * 0.5,
-    GESTURE_GEOMETRY.openPalmSpread,
-  );
+  const spreadBonus =
+    1 -
+    GESTURE_GEOMETRY.openPalmSpreadWeight *
+      (1 - ramp(spread, GESTURE_GEOMETRY.openPalmSpread * 0.4, GESTURE_GEOMETRY.openPalmSpread));
 
-  /* The palm must be flat-on to the camera rather than edge-on. The absolute value accepts the
-     back of the hand as well as the palm: with five fingers extended and spread that is still a
-     deliberate open-hand gesture. A signed test would be tighter, but the sign convention of
-     MediaPipe's world-landmark z axis cannot be confirmed without hardware, and guessing it
-     would make the gesture silently fail on real input. Flagged for hardware tuning. */
+  /* The palm should be broadly toward the camera rather than edge-on. The absolute value accepts
+     the back of the hand: with four fingers extended that is still a deliberate open-hand gesture,
+     and it makes the term independent of the world-landmark z sign, which is not worth guessing.
+     Widened well past the old gate — "not edge-on" is the real requirement, not "square on". */
   const facing = ramp(
     Math.abs(hand.palm.normal.z),
-    GESTURE_GEOMETRY.palmFacingDot * 0.5,
+    GESTURE_GEOMETRY.palmFacingDot * 0.25,
     GESTURE_GEOMETRY.palmFacingDot,
   );
 
-  write(out, Math.min(fingers, spreadScore, facing));
+  write(out, Math.min(openness, noneCurled, facing) * spreadBonus);
 }
 
 export function pinch(hand: ReadonlyHandFrame, out: GestureScore): void {

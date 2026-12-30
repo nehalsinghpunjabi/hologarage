@@ -16,6 +16,19 @@ export interface TrackingSample {
   readonly confidence: readonly number[];
 }
 
+/**
+ * Configuration handed to the tracking worker in its `init` message.
+ *
+ * It lives here rather than in `tracking.worker.ts` because that file must emit **no** ES module
+ * syntax — a single `export` would make it a module and break the classic worker it has to be
+ * (see that file's header). A type-only import is erased, so declaring it here keeps both sides
+ * checked against one shape while the worker stays import-free.
+ */
+export interface WorkerInitConfig {
+  readonly landmarkCount: number;
+  readonly maxHands: number;
+}
+
 export interface HandTrackingSource {
   readonly kind: 'worker' | 'main';
   init(): Promise<void>;

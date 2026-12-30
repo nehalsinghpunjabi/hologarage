@@ -1,3 +1,4 @@
+import { ACTIVE_GESTURES } from '../config/gesture.config';
 import type { GestureId, GestureKind, GestureScore } from '../types/gesture';
 import type { ReadonlyHandFrame } from '../types/tracking';
 import {
@@ -15,6 +16,7 @@ export interface GestureRecognizer {
   readonly kind: GestureKind;
   evaluate(hand: ReadonlyHandFrame, out: GestureScore): void;
 }
+/** Every recognizer this project implements, regardless of whether the current build scores it. */
 export const gestureRegistry: readonly GestureRecognizer[] = [
   { id: 'openPalm', kind: 'discrete', evaluate: openPalm },
   { id: 'pinch', kind: 'continuous', evaluate: pinch },
@@ -27,3 +29,14 @@ export const gestureRegistry: readonly GestureRecognizer[] = [
      measures how well the angle can be read, which is near 1 for any hand facing the camera. */
   { id: 'wristRoll', kind: 'channel', evaluate: wristRoll },
 ];
+
+/**
+ * The subset this build evaluates, in `gestureRegistry` order.
+ *
+ * Filtering here rather than at each call site means every consumer — the system, the metrics
+ * provider, the benchmarks — agrees on what is live, and an id added to `ACTIVE_GESTURES` that no
+ * recognizer implements is silently dropped rather than crashing the frame loop.
+ */
+export const activeGestureRegistry: readonly GestureRecognizer[] = gestureRegistry.filter(
+  (recognizer) => ACTIVE_GESTURES.includes(recognizer.id),
+);

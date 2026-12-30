@@ -3,7 +3,7 @@ import type { GestureId, GestureState } from '../types/gesture';
 import type { FrameSystem } from '../types/system';
 import type { HandFrame } from '../types/tracking';
 import { GestureEvaluator } from './GestureEvaluator';
-import { gestureRegistry, type GestureRecognizer } from './GestureRegistry';
+import { activeGestureRegistry, type GestureRecognizer } from './GestureRegistry';
 
 /** Anything that can supply the current reconstructed hands — in practice `PerceptionSystem`. */
 export interface HandSource {
@@ -46,7 +46,10 @@ export class GestureSystem implements FrameSystem {
   #publishedDiscreteAt = -1;
   #publishedContinuous: GestureId | null = null;
 
-  constructor(source: HandSource, recognizers: readonly GestureRecognizer[] = gestureRegistry) {
+  constructor(
+    source: HandSource,
+    recognizers: readonly GestureRecognizer[] = activeGestureRegistry,
+  ) {
     this.#source = source;
     this.#recognizers = recognizers;
   }

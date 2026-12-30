@@ -20,6 +20,8 @@
     "test:watch": "vitest",
     "bench": "vitest bench --run --config vitest.bench.config.ts",
     "perf": "vite build --mode analyze",
+    "vendor:mediapipe": "node build/vendorMediapipe.mjs",
+    "postinstall": "node build/vendorMediapipe.mjs",
     "verify": "npm run typecheck && npm run lint && npm run format:check && npm run test && npm run build"
   },
   "dependencies": {

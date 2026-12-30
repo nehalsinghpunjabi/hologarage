@@ -2,6 +2,7 @@ import { APP_CONFIG } from './config/app.config';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ServicesProvider } from './hooks/services';
 import { SceneRoot } from './scene/SceneRoot';
+import { CameraFeed } from './ui/CameraFeed';
 import { CapabilityGate } from './ui/CapabilityGate';
 import { DevOverlay } from './ui/DevOverlay';
 import { FaultList } from './ui/FaultList';
@@ -31,6 +32,12 @@ export function App() {
     <ServicesProvider>
       <CapabilityGate>
         <main className="app">
+          {/* Behind the canvas, in its own boundary: if the feed fails the hologram must still
+              render, and if the scene fails the user should still see themselves. */}
+          <ErrorBoundary name="Camera">
+            <CameraFeed />
+          </ErrorBoundary>
+
           <ErrorBoundary name="Scene">
             <SceneRoot />
           </ErrorBoundary>

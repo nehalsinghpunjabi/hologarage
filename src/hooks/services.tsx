@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createAppServices, type AppServices } from '../systems/services';
 import { useAppStore } from '../state/store';
 import { SOFTWARE_RENDERER_TIER } from '../config/quality.config';
@@ -15,14 +15,29 @@ import { SOFTWARE_RENDERER_TIER } from '../config/quality.config';
 const ServicesContext = createContext<AppServices | null>(null);
 
 export function ServicesProvider({ children }: { children: ReactNode }) {
-  /* `useRef` rather than `useState(createAppServices)`: React deliberately double-invokes
-     state initializers in StrictMode, which would construct two containers and leak the
-     discarded one. In Milestone 4 the leak would be harmless, but from Milestone 6 the
-     container owns a worker and a camera stream, and establishing the wrong pattern now is how
-     that becomes a bug later. */
-  const servicesRef = useRef<AppServices | null>(null);
-  servicesRef.current ??= createAppServices();
-  const services = servicesRef.current;
+  const [services, setServices] = useState<AppServices | null>(null);
+
+  /**
+   * Creation and disposal must be **symmetric**, both inside the same effect.
+   *
+   * The previous shape — create via `useRef` during render, dispose in an effect cleanup — is
+   * broken under StrictMode. React runs effects setup → cleanup → setup on the *same* component
+   * instance, and refs survive that cycle, so the one and only container was created once and
+   * disposed once: metric providers unregistered themselves, the frame orchestrator stopped, and
+   * the disposal registry closed. The app then ran with no telemetry and no frame loop, which
+   * presented as "No metric providers registered" and a blank FPS readout.
+   *
+   * Creating inside the effect makes each setup produce a container and each cleanup dispose
+   * exactly that container. StrictMode's extra cycle builds and tears down one throwaway instance
+   * — which is precisely the leak check it exists to perform — and leaves the final one live.
+   */
+  useEffect(() => {
+    const instance = createAppServices();
+    setServices(instance);
+    return () => {
+      instance.dispose();
+    };
+  }, []);
 
   const setCapabilities = useAppStore((state) => state.setCapabilities);
   const setPhase = useAppStore((state) => state.setPhase);
@@ -30,6 +45,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
   const raiseFault = useAppStore((state) => state.raiseFault);
 
   useEffect(() => {
+    if (services === null) return;
     const { capabilities } = services;
     setCapabilities(capabilities);
 
@@ -64,11 +80,9 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
     void services.vehicle.load();
   }, [services, setCapabilities, setPhase, setTier, raiseFault]);
 
-  useEffect(() => {
-    return () => {
-      services.dispose();
-    };
-  }, [services]);
+  /* Children mount only once the container exists. One extra render is the price of keeping
+     construction and teardown in the same effect. */
+  if (services === null) return null;
 
   return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>;
 }

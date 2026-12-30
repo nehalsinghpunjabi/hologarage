@@ -1,4 +1,4 @@
-import { report } from '../state/faults';
+import { clearFault, report } from '../state/faults';
 import { useAppStore } from '../state/store';
 import { CameraService } from './CameraService';
 import { MainThreadTrackingSource } from './MainThreadTrackingSource';
@@ -13,8 +13,10 @@ const EMPTY_HANDS: readonly HandFrame[] = [];
 
 /** Lifecycle owner: camera, source selection, visibility suspension, and orchestrator registration. */
 export class TrackingRuntime {
-  readonly #camera = new CameraService();
+  /* Retry runs the runtime's own startup, not just the camera's — see `CameraService`. */
+  readonly #camera = new CameraService(() => void this.start());
   #source: HandTrackingSource | null = null;
+  readonly #streamListeners = new Set<(stream: MediaStream | null) => void>();
   #system: PerceptionSystem | null = null;
   #unregister: (() => void) | null = null;
   readonly #orchestrator: { register(system: FrameSystem): () => void };
@@ -37,16 +39,53 @@ export class TrackingRuntime {
   get hands(): readonly HandFrame[] {
     return this.#system?.samples.frames ?? EMPTY_HANDS;
   }
+
+  /**
+   * The live camera stream, for presenting the feed as the scene's backdrop.
+   *
+   * Exposed as a subscription rather than a store field: a `MediaStream` is a live DOM object,
+   * not serializable state, and the store is for discrete values the UI renders (ADR-3). The
+   * camera is also acquired long after mount, so a getter alone would be read before it exists.
+   */
+  get stream(): MediaStream | null {
+    return this.#camera.stream;
+  }
+
+  onStream(listener: (stream: MediaStream | null) => void): () => void {
+    this.#streamListeners.add(listener);
+    /* Emit immediately: a subscriber mounting after the camera opened would otherwise wait for a
+       change that already happened and show nothing. */
+    listener(this.#camera.stream);
+    return () => this.#streamListeners.delete(listener);
+  }
+
+  #emitStream(): void {
+    for (const listener of this.#streamListeners) listener(this.#camera.stream);
+  }
   async start(): Promise<void> {
+    /* `start` is now reachable twice — the camera fault's Retry calls it. Without tearing the
+       previous attempt down first, a retry would leave the old worker running and its
+       `PerceptionSystem` still registered with the orchestrator, so two sources would write hand
+       frames into two systems every frame. */
+    this.#teardown();
     useAppStore.getState().setTrackingStatus('initializing');
     try {
       const stream = await this.#camera.start();
+      /* Published before inference is wired: the feed is the backdrop now, so the user should see
+         themselves the instant the camera opens rather than waiting on MediaPipe. */
+      this.#emitStream();
       this.#source = await this.#selectSource();
       await this.#source.bind(stream);
       this.#system = new PerceptionSystem(this.#source, this.#signals);
       this.#unregister = this.#orchestrator.register(this.#system);
       useAppStore.getState().setTrackingSource(this.#source.kind);
       useAppStore.getState().setTrackingStatus('ready');
+      /* A retry that succeeds has to retract the failure it is retrying. Without this the fault
+         raised by the previous attempt — "Hand tracking could not be initialized" — stayed in the
+         HUD while tracking was demonstrably running, which is worse than no message at all. The
+         worker fault clears only when the worker actually won; a fallback must keep saying so. */
+      clearFault('TRACKING_UNAVAILABLE');
+      if (this.#source.kind === 'worker') clearFault('TRACKING_WORKER_FAILED');
       document.addEventListener('visibilitychange', this.#visibility);
     } catch (error) {
       useAppStore.getState().setTrackingStatus('unavailable');
@@ -60,10 +99,20 @@ export class TrackingRuntime {
   }
   dispose(): void {
     document.removeEventListener('visibilitychange', this.#visibility);
+    this.#teardown();
+    this.#camera.stop();
+    this.#emitStream();
+    this.#streamListeners.clear();
+  }
+
+  /** Releases whatever a previous `start` created. Safe to call when nothing was created. */
+  #teardown(): void {
     this.#unregister?.();
     this.#system?.dispose();
     this.#source?.dispose();
-    this.#camera.stop();
+    this.#unregister = null;
+    this.#system = null;
+    this.#source = null;
   }
   #visibility = (): void => {
     if (document.hidden) this.#source?.suspend();

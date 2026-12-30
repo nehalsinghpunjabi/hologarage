@@ -35,3 +35,48 @@ exact opposite: pure functions testable against recorded fixtures with no camera
 Filtering runs at **sample rate inside the worker**, not at render rate: filtering 60 times a
 second over 30 Hz data would process duplicate samples and distort the filter's velocity
 estimate.
+
+## Crossing the worker boundary
+
+Two bugs in this folder came from getting this wrong, so the rules are written down.
+
+**Only put genuinely transferable objects in a transfer list.** The list is not "things to send" —
+it is "things to move", and the browser rejects anything else with
+`DataCloneError: Value at index N does not have a transferable type`. Verified against this
+project's target browser:
+
+| Object                       | Transferable | Notes                                                         |
+| ---------------------------- | ------------ | ------------------------------------------------------------- |
+| `ArrayBuffer`                | ✅           | The landmark and world buffers.                               |
+| `ReadableStream`             | ✅           | How camera frames reach the worker.                           |
+| `VideoFrame`                 | ✅           | Travels inside the stream; never posted directly.             |
+| `MessagePort`, `ImageBitmap` | ✅           | Unused here.                                                  |
+| **`MediaStreamTrack`**       | ❌           | **Not transferable.** Cannot be cloned either.                |
+| **A typed-array view**       | ❌           | Transfer `view.buffer`, never `view` — the view is a wrapper. |
+
+**A `MediaStreamTrack` cannot reach a worker.** Transferable tracks are flagged/origin-trial only,
+so there is no message shape that moves one. Construct the `MediaStreamTrackProcessor` on the
+**main thread** and transfer its `readable` instead. Inference still runs entirely in the worker;
+only the plumbing moved.
+
+**Probe capabilities, do not assume them.** `WorkerTrackingSource` checks
+`MediaStreamTrackProcessor` and transferable-stream support before spawning anything, using
+`structuredClone(stream, { transfer: [stream] })` — the same serialization `postMessage` performs.
+A browser that cannot do it falls back at capability detection, honestly, rather than throwing
+from `bind` after the camera is already open.
+
+**Never start a worker loop with a bare `void loop()`.** A throw inside it becomes an unhandled
+rejection: the stream stops, no sample ever arrives, and the source looks like it initialized fine
+and then went quiet — indistinguishable from the user leaving the frame. `loop` wraps `pump` and
+posts the reason for every exit, including a clean end of stream.
+
+**MediaPipe requires strictly increasing timestamps.** `detectForVideo` rejects a frame whose
+timestamp is not greater than the last, and `performance.now()` can repeat within a millisecond on
+a fast stream. `nextTimestamp` guarantees monotonicity. Getting this wrong produced exactly zero
+samples with no error, because of the `void loop()` problem above.
+
+**The `recycle` protocol has two halves.** The main thread transfers the sample's buffers back
+after copying out of them (`SampleBuffer.push` copies, so detaching afterwards is safe); the worker
+must handle `recycle` and reuse them. For a long time only the main-thread half existed, so the
+worker allocated two `Float32Array`s per frame forever and the message was silently ignored.
+Recycled buffers are zeroed before reuse.

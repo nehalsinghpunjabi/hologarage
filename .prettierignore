@@ -4,3 +4,8 @@ coverage
 stats.html
 package-lock.json
 public/models
+
+# Vendored MediaPipe runtime — third-party, copied verbatim by `npm run vendor:mediapipe`.
+# Formatting it rewrites minified upstream code (it had inflated the wasm glue from 323 KB to
+# 365 KB) and would be undone by the next vendoring anyway.
+public/mediapipe

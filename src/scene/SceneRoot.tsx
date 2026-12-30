@@ -2,16 +2,13 @@ import { Canvas } from '@react-three/fiber';
 import { useCallback, useState } from 'react';
 import { NoToneMapping } from 'three';
 import { QUALITY_SETTINGS } from '../config/quality.config';
-import { FOG_CONFIG } from '../config/scene.config';
 import { useAppStore } from '../state/store';
-import { AmbientParticles } from './AmbientParticles';
 import { CameraRig } from './CameraRig';
 import { ContextLossGuard } from './ContextLossGuard';
 import { Effects } from './Effects';
 import { FrameDriver } from './FrameDriver';
-import { GarageFloor } from './GarageFloor';
+import { HologramLighting } from './HologramLighting';
 import { SceneDiagnostics } from './SceneDiagnostics';
-import { StudioEnvironment } from './StudioEnvironment';
 import { VehicleScene } from './VehicleScene';
 
 /**
@@ -45,26 +42,30 @@ export function SceneRoot() {
   return (
     <Canvas
       className="scene-canvas"
-      shadows
+      /* Shadows are off: there is no floor to receive them and no room to ground the car in. A
+         shadow map would be a second full render of 660 meshes to sample a surface that no longer
+         exists — the single largest saving from going camera-first. */
+      shadows={false}
       frameloop="always"
       dpr={[1, settings.maxPixelRatio]}
       gl={{
         antialias: false,
-        alpha: false,
+        /* The canvas composites over the webcam feed, so it must carry alpha. */
+        alpha: true,
         powerPreference: 'high-performance',
         toneMapping: NoToneMapping,
       }}
       onCreated={({ gl }) => {
-        gl.setClearColor(FOG_CONFIG.color, 1);
+        /* Fully transparent clear. Anything opaque here would paint over the user. */
+        gl.setClearColor(0x000000, 0);
       }}
     >
-      <fogExp2 attach="fog" args={[FOG_CONFIG.color, FOG_CONFIG.density]} />
+      {/* No fog and no environment: fog tints the empty background, which is now the person in
+          front of the camera, and would wash them out from the edges inward. */}
 
       <FrameDriver />
       <CameraRig />
-      <StudioEnvironment />
-      <GarageFloor />
-      <AmbientParticles />
+      <HologramLighting />
       <VehicleScene />
 
       <SceneDiagnostics />

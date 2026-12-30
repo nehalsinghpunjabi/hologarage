@@ -8,8 +8,22 @@ import type { Metres } from '../types/units';
  * metres from MediaPipe world landmarks (FR-SPC-1/4).
  */
 export const SPATIAL_CONFIG = {
-  /** FR-SPC-5: the hologram floats this far along the palm normal. Spec range is 0.15–0.20 m. */
+  /**
+   * FR-SPC-5: the hologram floats this far **above** the palm. Spec range is 0.15–0.20 m.
+   *
+   * Straight up, not along the palm normal. A normal-driven offset swung the vehicle in an arc
+   * around the hand whenever the wrist turned, which made holding it still require holding a
+   * precise pose. Wrist roll turns the car during a grab instead; the resting place stays put.
+   */
   hologramOffset: 0.175,
+
+  /**
+   * How far toward the viewer the vehicle sits from the interaction plane.
+   *
+   * Small and positive: enough to read as floating in front of the user rather than pasted onto
+   * them, without pushing it so close that it dominates the frame.
+   */
+  hologramForwardOffset: 0.06,
   hologramOffsetMin: 0.15,
   hologramOffsetMax: 0.2,
 

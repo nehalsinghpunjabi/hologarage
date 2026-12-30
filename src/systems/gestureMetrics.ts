@@ -2,6 +2,7 @@ import { GESTURE_PARAMS, GESTURE_PRIORITY } from '../config/gesture.config';
 import type { GestureSystem } from '../gestures/GestureSystem';
 import type { IntentSystem } from '../intent/IntentSystem';
 import type { TrackingSignals } from '../perception/TrackingSignals';
+import { useAppStore } from '../state/store';
 import {
   MetricOrder,
   formatCount,
@@ -35,6 +36,9 @@ export function createGestureMetricProvider(
     collect(): Metric[] {
       const evaluator = gestures.evaluatorFor(0);
       const state = gestures.state;
+      /* Read at collect time, not subscribed: the overlay polls, and a store subscription here
+         would pull a cold value into a hot path for no benefit. */
+      const trackingSource = useAppStore.getState().trackingSource;
 
       const metrics: Metric[] = [
         {
@@ -63,6 +67,27 @@ export function createGestureMetricProvider(
           value: String(tracking.handCount),
           status: tracking.handCount > 0 ? 'ok' : 'neutral',
           detail: `${tracking.confidence} confidence · ${tracking.status}`,
+        },
+        {
+          id: 'tracking-source',
+          label: 'Inference',
+          /* Which path actually won, named in full. "worker" vs "main" is the difference between
+             inference off the render thread and inference competing with it, so a silent
+             downgrade is exactly the thing that must never look like success (ADR-2). */
+          value:
+            trackingSource === null
+              ? 'not selected'
+              : trackingSource === 'worker'
+                ? 'WORKER'
+                : 'MAIN_THREAD_FALLBACK',
+          status:
+            trackingSource === 'worker' ? 'ok' : trackingSource === null ? 'neutral' : 'warning',
+          detail:
+            trackingSource === 'worker'
+              ? 'off the render thread'
+              : trackingSource === null
+                ? 'awaiting camera — the source is chosen after the stream opens'
+                : 'worker unavailable; inference shares the render thread',
         },
         {
           id: 'sample-age',

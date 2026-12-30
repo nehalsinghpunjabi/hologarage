@@ -128,14 +128,39 @@ describe('recognizers — negative fixtures', () => {
     }
   });
 
-  it('openPalm rejects extended fingers held together', () => {
-    /* Extension alone is not an open palm. Without the spread term this scored a full 1.0. */
+  it('openPalm accepts extended fingers held together, but scores them below a splayed palm', () => {
+    /* A deliberate reversal of the earlier policy, which rejected this outright.
+       Four extended fingers held together *is* an open hand, and the spawn gesture has to accept
+       it — requiring splayed fingers was one of the ways a genuine open palm failed to register.
+       Spread is now a shading term: it separates a confident splayed palm from a merely open one
+       without vetoing either. */
     const together = pose({
       fingers: { index: 1, middle: 1, ring: 1, pinky: 1 },
       thumb: 1,
       spread: 0.1,
     });
-    expect(confidenceOf('openPalm', together)).toBeLessThan(threshold('openPalm'));
+    const splayed = pose({ ...POSES.openPalm });
+
+    expect(confidenceOf('openPalm', together)).toBeGreaterThanOrEqual(threshold('openPalm'));
+    expect(confidenceOf('openPalm', together)).toBeLessThan(confidenceOf('openPalm', splayed));
+  });
+
+  it('openPalm tolerates a bent finger, where the old conjunction did not', () => {
+    /* The regression this recognizer exists to prevent. Under a seven-way `min` one relaxed ring
+       finger dropped the score to that finger's extension and the gesture never fired; the mean
+       costs it about a quarter. This is the single most common real-world open hand. */
+    const relaxed = pose({
+      ...POSES.openPalm,
+      fingers: { index: 1, middle: 1, ring: 0.55, pinky: 0.8 },
+    });
+    expect(confidenceOf('openPalm', relaxed)).toBeGreaterThanOrEqual(threshold('openPalm'));
+  });
+
+  it('openPalm still rejects a point, which a mean alone would accept', () => {
+    /* Three curled fingers and one extended averages respectably — this is what the
+       "no finger fully curled" floor is for. */
+    const pointing = pose({ ...POSES.point });
+    expect(confidenceOf('openPalm', pointing)).toBeLessThan(threshold('openPalm'));
   });
 
   it('openPalm rejects a palm turned edge-on to the camera', () => {

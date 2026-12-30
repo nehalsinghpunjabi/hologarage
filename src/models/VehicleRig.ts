@@ -1,3 +1,4 @@
+import { Matrix4 } from 'three';
 import type { Box3, Group, Mesh, MeshStandardMaterial, Object3D } from 'three';
 import type { PartId, VehicleValidationSummary } from '../types/vehicle';
 
@@ -34,6 +35,15 @@ export interface HologramUniforms {
   /** Which part is hovered / selected, as an index; -1 for none (FR-SEL-3/4). */
   readonly uHoveredPart: { value: number };
   readonly uSelectedPart: { value: number };
+  /**
+   * World → model-root transform, refreshed every frame.
+   *
+   * The dissolve sweep is measured up the car's own axis, but each mesh's `position` attribute is
+   * in its own local frame. This matrix is what brings all 660 of them into one comparable space;
+   * without it, meshes whose local origin sat outside the model's bounds discarded forever and
+   * never materialized.
+   */
+  readonly uHoloRootInverse: { value: Matrix4 };
 }
 
 /** A part resolved from the asset, with everything the controllers need pre-computed. */
@@ -75,6 +85,7 @@ export function createHologramUniforms(): HologramUniforms {
     uHoloColor: { value: { r: 0.42, g: 0.72, b: 1 } },
     uHoveredPart: { value: -1 },
     uSelectedPart: { value: -1 },
+    uHoloRootInverse: { value: new Matrix4() },
   };
 }
 

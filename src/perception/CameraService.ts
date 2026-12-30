@@ -4,6 +4,21 @@ import { clearFault, report } from '../state/faults';
 /** The sole owner of getUserMedia and its tracks. */
 export class CameraService {
   #stream: MediaStream | null = null;
+
+  /**
+   * What the "Retry" action on a camera fault should run.
+   *
+   * It defaults to reopening the camera, but that is only half the job: acquiring a stream does
+   * not bind it to a tracking source, so a user who denied permission, granted it, and pressed
+   * Retry got a live camera and no hand tracking. `TrackingRuntime` passes its own `start`, which
+   * reopens the camera *and* selects a source and binds it — the whole sequence the failure
+   * interrupted.
+   */
+  readonly #retry: () => void;
+
+  constructor(retry?: () => void) {
+    this.#retry = retry ?? ((): void => void this.start());
+  }
   get stream(): MediaStream | null {
     return this.#stream;
   }
@@ -50,7 +65,7 @@ export class CameraService {
         'degraded',
         'Camera permission was denied.',
         'Allow camera access and retry.',
-        () => void this.start(),
+        this.#retry,
       );
     else if (name === 'NotFoundError')
       report('CAMERA_ABSENT', 'degraded', 'No camera was found on this device.');

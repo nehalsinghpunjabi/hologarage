@@ -60,9 +60,19 @@ export class SpawnSystem implements FrameSystem {
     useAppStore.getState().setVehicleStatus('spawning');
   }
 
-  update(_delta: Seconds, _elapsed: Seconds): void {
+  update(_delta: Seconds, elapsed: Seconds): void {
     const rig = this.#vehicle.rig;
     if (rig === null) return;
+
+    /* Shimmer and scanlines read `uTime`, which nothing ever wrote — the hologram's animated
+       surface has been static since it was introduced. */
+    rig.uniforms.uTime.value = elapsed;
+
+    /* The dissolve measures height along the car's own axis, so every mesh's world position has
+       to come back into root space. `matrixWorld` is refreshed by the renderer after systems run,
+       so this trails by one frame — invisible on a height threshold, and far cheaper than forcing
+       a world-matrix update here. */
+    rig.uniforms.uHoloRootInverse.value.copy(rig.root.matrixWorld).invert();
 
     if (this.#startedAt === null) {
       /* Before spawn the vehicle is fully dissolved — present in the graph but invisible, so the

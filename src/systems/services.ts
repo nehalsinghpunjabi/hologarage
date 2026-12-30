@@ -105,7 +105,7 @@ export function createAppServices(): AppServices {
   }, 'vehicleRuntime');
 
   const spawn = new SpawnSystem(vehicle);
-  const anchor = new HologramAnchorSystem(tracking, vehicleNodes);
+  const anchor = new HologramAnchorSystem(tracking, vehicleNodes, gestures);
   const selection = new SelectionSystem(tracking, vehicle, gestures);
   const doors = new DoorController(vehicle);
   const engine = new EngineController(vehicle, vehicleNodes);

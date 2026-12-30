@@ -247,6 +247,32 @@ body {
   position: absolute;
   inset: 0;
   display: block;
+  /* Above the feed. The canvas is cleared to transparent, so the user shows through everywhere
+     the hologram is not. */
+  z-index: 1;
+}
+
+/* --- Camera feed ---------------------------------------------------------------------- */
+
+.camera-feed {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  /* Cover, not contain: letterbox bars would break the illusion that the camera is the world.
+     Cropping preserves the aspect ratio at any viewport shape, including tall phone screens. */
+  object-fit: cover;
+  /* The feed sits behind everything and is never a pointer target. */
+  pointer-events: none;
+  background: var(--bg);
+}
+
+/* Mirrored so the feed behaves like a mirror — raising your right hand moves the right of the
+   image. `INTERACTION_PLANE.mirrorX` applies the same flip when landmarks are projected into the
+   scene; the two must agree or the hologram lands on the opposite side from the hand holding it. */
+.camera-feed[data-mirrored='true'] {
+  transform: scaleX(-1);
 }
 
 /* --- Developer overlay ---------------------------------------------------------------- */

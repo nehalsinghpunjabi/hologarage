@@ -128,8 +128,9 @@ flowchart TB
 
     UI[ui/ — DOM HUD overlay]
 
+    CAM -.transferred ReadableStream of VideoFrame.-> WORKER
     CAM --> SRC
-    WORKER -.transferable Float32Array.-> SRC
+    WORKER -.transferred ArrayBuffer.-> SRC
     PF ==>|HandFrame, hot| EVAL
     PF ==>|HandFrame, hot| SEL
     EVAL ==>|GestureState, hot| IR

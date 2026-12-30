@@ -5,6 +5,199 @@ raised or resolved (PERFORMANCE_BUDGET.md §16.2).
 
 ---
 
+## Camera-first demo — simplified interaction model
+
+The experience changed from a holographic garage to a webcam-first AR demo: the user is the
+background, the Agera is composited over them, and the vocabulary is three gestures. No
+architecture was deleted — the unused systems are dormant, not removed.
+
+**Presentation.** The webcam feed is now the backdrop (a `<video>` under a transparent WebGL
+canvas, `object-fit: cover` so it never stretches, mirrored to behave like a mirror). The garage
+floor, studio environment, fog, ambient particles and the shadow pass are gone;
+`HologramLighting` replaces a room-scale rig with three shadowless lights. Feed mirroring and
+landmark projection are driven from one `INTERACTION_PLANE.mirrorX` constant, because flipping
+only one of them would put the hologram on the opposite side of the screen from the hand holding
+it.
+
+**The car did not fully materialize — found and measured.** The dissolve compared each fragment's
+height against bounds taken from a `Box3` over the whole scene graph, but computed that height
+from `position.y`: the raw local vertex attribute of one of 668 meshes, each with its own offset
+and rotation. Two different coordinate frames. Meshes whose local origin sat high enough produced
+a height above the sweep's maximum reach and their fragments discarded **permanently**, at any
+materialize value. Measured at runtime: **294 of 668 meshes — 44% of the car — never rendered.**
+Vertices now round-trip through world space into model-root space, and the worst height across all
+668 meshes is 1.018 against a reach of 1.10, so every mesh clears. Verified live: `uMaterialize`
+reaches 1.0, spawn completes, status `active`.
+
+**`uTime` was never written.** Nothing in the codebase assigned it, so the hologram's scanlines
+and shimmer had been frozen since they were built. Now driven per frame.
+
+**Gesture reliability — the cause was the aggregation, not the thresholds.** `openPalm` took the
+`min` of five finger extensions, a spread term and a facing term: a seven-way conjunction where
+any single weak term dragged the score to zero. One relaxed finger, a slightly tucked thumb or a
+few degrees of tilt each independently killed the gesture. Lowering thresholds would not have
+helped — a lower `min` is still a `min`. Openness is now the **mean** of the four fingers, so
+evidence accumulates instead of a chain breaking at its weakest link, with one hard floor
+retained: no finger may be fully curled, which is what still separates an open hand from a fist,
+a point or a pinch. The thumb is excluded entirely (most variable measurement, no discriminating
+value). Spread is demoted from a gate to a shading term.
+
+**Vocabulary reduced to three, by configuration.** `ACTIVE_GESTURES` lists `openPalm`, `thumbsUp`,
+`pinch` and the `wristRoll` channel. Everything else stays implemented, registered and tested but
+is never scored, so it cannot win arbitration or suppress a gesture that matters. `point` is
+excluded deliberately despite working: it competes with `pinch` on an extended index finger, and
+selection is not part of this model. `thumbsUp`'s 0.75 bar existed only because `fist` is one
+folded thumb away from it; with `fist` inactive that confusion pair cannot occur, so confirmation
+moves to the hold window where it belongs.
+
+**Pinch now grabs.** `HologramAnchorSystem` gained the manipulation the evaluator was always built
+for — it reads the wrist-roll **channel**, which never competes for the active slot, so rolling
+the wrist cannot knock the pinch out of arbitration. Engage/release hysteresis stops the grab
+chattering at the threshold; the ±π `atan2` wrap is discarded rather than spinning the car a full
+turn; and the roll reference resets on release so re-grabbing does not snap through the angle
+accumulated while the hand was free. Six unit tests cover exactly those failure modes.
+
+**The hologram no longer swings around the hand.** The offset followed the palm normal, so the car
+arced around the hand as the wrist turned and holding it still required a precise pose. It is now
+a fixed offset — up and slightly toward the viewer — and wrist roll turns the car during a grab,
+which is where rotation belongs.
+
+**Also fixed:** a `VideoFrame` leaked on any inference failure (`close()` ran at the end of the
+loop body, not in a `finally`), which Chromium reports as "a VideoFrame was garbage collected
+without being closed" and which stalls the decoder pipeline.
+
+**Not addressed:** B-9 draw calls are unchanged at 1,344. Removing the environment saved 11 —
+the cost is 668 meshes drawn twice, and the fix is material-based mesh merging at adaptation time.
+
+---
+
+## Worker transfer audit — first run with a live camera stream
+
+Opening the camera reached the next failure: `Failed to execute 'postMessage' on 'Worker': Value at
+index 0 does not have a transferable type`. Five defects, all on the worker path, none of which
+could surface until frames actually flowed. The worker-first architecture is intact and now
+genuinely works — it had never once run.
+
+**1. `MediaStreamTrack` is not transferable.** `bind()` posted
+`postMessage({ type:'bind', track }, [track])`. Index 0 was the track. Reproduced exactly, in
+isolation, before changing anything: transferring a track raises that precise `DataCloneError`,
+while `ReadableStream`, `VideoFrame` and `ArrayBuffer` all transfer cleanly. Transferable
+`MediaStreamTrack` is flagged/origin-trial only, so **no message shape moves a track** — the fix
+is not a different transfer list but a different object. `MediaStreamTrackProcessor` is now
+constructed on the main thread and only its `readable` is transferred; verified end to end, real
+`VideoFrame`s arrive in the worker. Inference still happens entirely in the worker.
+
+**2. The capability gate checked the wrong things.** It required `OffscreenCanvas`, which this path
+has never used, and would have rejected worker inference on a fully capable browser. It now checks
+what is actually needed — `MediaStreamTrackProcessor`, and transferable streams _probed_ with
+`structuredClone(s, { transfer: [s] })` rather than assumed — and names whatever is missing, so a
+fallback is an informed decision instead of a shrug.
+
+**3. `detectForVideo` was rejecting every frame, silently.** MediaPipe requires a strictly
+increasing timestamp and `performance.now()` repeats within a millisecond on a fast stream. The
+result was **zero samples with no error at all**, because of defect 4.
+
+**4. `void loop()` swallowed every failure in the frame loop.** A throw became an unhandled
+rejection: the stream stopped and the source looked like it had initialized fine and then gone
+quiet — indistinguishable from the user leaving the frame. `loop` now wraps `pump` and reports the
+reason for every exit, including a clean end of stream. This is what made defect 3 invisible.
+
+**5. Worker errors after `init` vanished.** The message handler routed them to a `reject` that had
+already settled. Post-init failures now raise a degraded fault.
+
+**Also fixed, found while verifying the flow:**
+
+- **Retry after a camera denial reopened the camera but never started tracking.** The fault's
+  recovery action called `CameraService.start()`, which acquires a stream and nothing more — so a
+  user who denied permission, granted it and pressed Retry got a live camera and no hand tracking.
+  Recovery now runs `TrackingRuntime.start()`, the whole sequence. `start()` tears down any
+  previous attempt first, since it is now reachable twice and would otherwise leave a second worker
+  running and a second `PerceptionSystem` registered with the orchestrator.
+- **A successful retry did not retract the failure it was retrying.** `TRACKING_UNAVAILABLE` stayed
+  in the HUD while tracking was demonstrably running. Success now clears it, and clears
+  `TRACKING_WORKER_FAILED` only when the worker actually won.
+- **The `recycle` protocol existed on one side only.** The main thread transferred sample buffers
+  back; the worker had no handler, so it allocated two `Float32Array`s per frame forever and the
+  message was ignored. The worker half now exists, with buffers zeroed on reuse.
+- The developer overlay now names the live path — `WORKER` or `MAIN_THREAD_FALLBACK` — because a
+  silent downgrade is exactly what must never look like success.
+- `ARCHITECTURE.md`'s dataflow diagram said "transferable Float32Array". A typed-array **view** is
+  not transferable; its `buffer` is. Corrected, since that is the same confusion behind defect 1.
+
+**Measured:** worker inference runs at **25.7 Hz** against **13.3 Hz** for the main-thread
+fallback on the same stream — the fallback shares the render thread, which is the whole reason
+worker-first exists. Verified in dev and in the production build.
+
+The transfer rules are now written down in `src/perception/README.md` so this class of bug cannot
+recur.
+
+---
+
+## Runtime integration audit — first end-to-end run
+
+The first time the application was launched rather than tested, it failed at startup. The audit
+that followed found four defects, of which only the first had been reported. No feature work and
+no optimization was done; every change below exists to make what was already built actually run.
+
+**1. MediaPipe could not load in dev — `Failed to load url /mediapipe/wasm/vision_wasm_internal.js`.**
+`HandLandmarker` loads its wasm runtime with a runtime `import()` of `<wasmPath>/…`. Vite's
+dependency optimizer pre-bundled the package, which made that import visible to dev import
+analysis; the server appended its `?import` marker and refused, because `public/` is deliberately
+outside the module graph. `npm run build` had always succeeded — Rollup leaves a fully dynamic
+specifier alone — which is why the failure was dev-only. Fixed with
+`optimizeDeps.exclude: ['@mediapipe/tasks-vision']`.
+
+**2. The service container was disposed at startup under StrictMode.** `ServicesProvider` created
+the container with `useRef` during render but disposed it in an effect cleanup. StrictMode runs
+setup → cleanup → setup on the same instance and refs survive, so the one container was created
+once and disposed once: metric providers unregistered, the frame orchestrator stopped, the
+disposal registry closed. This presented as "No metric providers registered" and a blank FPS
+readout. Creation and disposal are now symmetric inside one effect.
+
+**3. Every vehicle material failed to compile** — `'uDissolveMinY' : undeclared identifier`,
+reported by the GPU as `useProgram: program not valid`. The vertex body used two uniforms the
+vertex header never declared; GLSL compiles each stage independently, so a uniform declared only
+in the fragment header does not exist in the vertex stage. Declarations added, and the **AV-3
+guard was strengthened**: it compared whole shaders before and after, so it could not see a single
+failed anchor while the other replace in the same stage still changed the string — precisely the
+half-applied case that produced this error. Each of the four injection points is now checked and
+named individually.
+
+**4. The worker tracking path had never worked, and failed silently.** `TrackingRuntime`
+fell back to the main thread with the cause discarded (`post({type:'error'})` carried no reason),
+so a permanent failure was indistinguishable from a one-off. The underlying problem was the same
+`?import` rewrite as defect 1, but `optimizeDeps.exclude` cannot reach it — that governs the
+_main_ graph's pre-bundling. Resolving it required establishing three constraints by reading
+MediaPipe's and Vite's actual behaviour rather than guessing:
+
+- MediaPipe bootstraps its wasm runtime through `document.createElement('script')` or
+  `importScripts`. A module worker has neither, and fails with "ModuleFactory not set" however the
+  bundle is routed in — so the worker must be **classic**.
+- Vite rewrites every ES import of the package. A literal `/public` specifier is rejected by the
+  worker bundler; a variable one escapes it but is wrapped in `__vite__injectQuery(spec, 'import')`,
+  which re-appends `?import` at run time. `@vite-ignore` suppresses resolution, not that wrapper.
+  `importScripts` is the one form Vite never analyzes.
+- A classic worker cannot contain module syntax, and Vite dev serves worker files as ES modules
+  regardless of `worker.format`. So the worker had to emit **no import statements at all** — it now
+  receives its configuration in the `init` message instead of importing `tracking.config`, and
+  references types with inline `import(...)` annotations, which are erased without making the file
+  a module.
+
+The worker now reaches `ready` in ~320 ms in dev and in the production build, loading the real
+model with the GPU delegate. Worker failures now report their cause and `cause` chain.
+
+**Also corrected:** the vendored MediaPipe runtime had been reformatted by `prettier --write .`,
+inflating the wasm glue from 323 KB to 365 KB. `public/mediapipe` is now in `.prettierignore`, and
+`npm run vendor:mediapipe` (also wired to `postinstall`) re-copies the runtime from `node_modules`
+so a dependency bump cannot leave the vendored copies stale.
+
+**Budget finding, reported not fixed:** with the vehicle rendering, **B-9 draw calls measure 1,355
+against a failure threshold of 200**. The cause is the asset's 660 meshes drawn across the main,
+reflection and shadow passes; the fix is material-based mesh merging at adaptation time, which is
+Milestone 15 work. See KNOWN_LIMITATIONS.md.
+
+---
+
 ## Milestones 8–14 — Vehicle pipeline through UI
 
 **Delivered:** the runtime vehicle pipeline, hologram materialization, selection, the three

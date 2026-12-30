@@ -39,6 +39,13 @@ type HologramShader = Parameters<NonNullable<MeshStandardMaterial['onBeforeCompi
  */
 
 const VERTEX_HEADER = /* glsl */ `
+  /* Declared in *both* stages. GLSL compiles each stage independently, so a uniform used in the
+     vertex body must be declared here even though the fragment stage declares it too — omitting
+     these produced "useProgram: program not valid" on every vehicle material. */
+  uniform float uDissolveMinY;
+  uniform float uDissolveHeight;
+  uniform mat4 uHoloRootInverse;
+
   varying vec3 vHoloWorldPos;
   varying vec3 vHoloNormalW;
   varying float vHoloHeight;
@@ -48,7 +55,17 @@ const VERTEX_BODY = /* glsl */ `
   vec4 hgWorld = modelMatrix * vec4(transformed, 1.0);
   vHoloWorldPos = hgWorld.xyz;
   vHoloNormalW = normalize(mat3(modelMatrix) * objectNormal);
-  vHoloHeight = (position.y - uDissolveMinY) / max(uDissolveHeight, 1e-5);
+
+  /* Height is measured in the MODEL ROOT's space, not in each mesh's own local space.
+     uDissolveMinY and uDissolveHeight come from a Box3 over the whole scene graph, which bakes in
+     every child transform - but 'position' is the raw local vertex attribute of one of 660
+     meshes, each with its own offset and rotation. Comparing those two mixed frames meant a mesh
+     whose local origin sat high enough produced a height above the sweep's maximum reach, and its
+     fragments discarded PERMANENTLY: those parts of the car never appeared however far
+     materialization ran. Round-tripping through world space and back into root space puts both
+     sides of the comparison in one frame for every mesh. */
+  vec3 hgRoot = (uHoloRootInverse * hgWorld).xyz;
+  vHoloHeight = (hgRoot.y - uDissolveMinY) / max(uDissolveHeight, 1e-5);
 `;
 
 const FRAGMENT_HEADER = /* glsl */ `
@@ -141,6 +158,7 @@ export function patchVehicleMaterials(
     },
     uDissolveMinY: { value: dissolveMinY },
     uDissolveHeight: { value: dissolveHeight },
+    uHoloRootInverse: uniforms.uHoloRootInverse,
   };
 
   const patched: MeshStandardMaterial[] = [];
@@ -155,22 +173,39 @@ export function patchVehicleMaterials(
       shader.uniforms['uHighlight'] = { value: 0 };
       shader.uniforms['uEmissiveBoost'] = { value: 0 };
 
-      const beforeVertex = shader.vertexShader;
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${VERTEX_HEADER}`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_BODY}`);
+      const missing: string[] = [];
 
-      const beforeFragment = shader.fragmentShader;
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${FRAGMENT_HEADER}`)
-        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${FRAGMENT_BODY}`);
+      /**
+       * AV-3: if an upstream chunk name changes, `String.replace` silently does nothing and the
+       * hologram quietly disappears — or, worse, half of it applies and the shader fails to
+       * compile with an undeclared-identifier error pointing at code that looks correct.
+       *
+       * Each anchor is therefore checked **individually**. Comparing whole shaders before and
+       * after could not see a single failed anchor, because the other replace in the same stage
+       * still changed the string; a header could go missing while its body was injected, which is
+       * exactly the shape of failure that is hardest to read from a GLSL compile log.
+       */
+      const inject = (source: string, anchor: string, chunk: string): string => {
+        if (!source.includes(anchor)) {
+          missing.push(anchor);
+          return source;
+        }
+        return source.replace(anchor, `${anchor}\n${chunk}`);
+      };
 
-      /* AV-3: if an upstream chunk name changes, the replace silently does nothing and the
-         hologram quietly disappears. Detecting it here turns a mystery into a message. */
-      if (shader.vertexShader === beforeVertex || shader.fragmentShader === beforeFragment) {
+      shader.vertexShader = inject(shader.vertexShader, '#include <common>', VERTEX_HEADER);
+      shader.vertexShader = inject(shader.vertexShader, '#include <begin_vertex>', VERTEX_BODY);
+      shader.fragmentShader = inject(shader.fragmentShader, '#include <common>', FRAGMENT_HEADER);
+      shader.fragmentShader = inject(
+        shader.fragmentShader,
+        '#include <opaque_fragment>',
+        FRAGMENT_BODY,
+      );
+
+      if (missing.length > 0) {
         ok = false;
         console.error(
-          '[HoloGarage] AV-3: shader injection points not found on this Three.js version. ' +
+          `[HoloGarage] AV-3: shader injection points not found on this Three.js version: ${missing.join(', ')}. ` +
             'The hologram material will render as plain PBR.',
         );
       }
