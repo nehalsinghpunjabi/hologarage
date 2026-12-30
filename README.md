@@ -1,5 +1,7 @@
 # HoloGarage
 
+**[Try it live at hologarage.vercel.app](https://hologarage.vercel.app)** in Chrome or Edge, with a webcam.
+
 Hold your open palm up to the webcam and a holographic Koenigsegg Agera RS materializes above it. Pinch
 to pick it up and move it. No keyboard, mouse or controller.
 
