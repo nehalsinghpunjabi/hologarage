@@ -10,7 +10,15 @@ import type { Milliseconds, Normalized } from './units';
 
 /** The launch vocabulary (FR-GST-1..9). Extended by registration, never by editing consumers. */
 export type GestureId =
-  'openPalm' | 'pinch' | 'fist' | 'peace' | 'threeFingers' | 'thumbsUp' | 'point' | 'wristRoll';
+  | 'openPalm'
+  | 'twoPalms'
+  | 'pinch'
+  | 'fist'
+  | 'peace'
+  | 'threeFingers'
+  | 'thumbsUp'
+  | 'point'
+  | 'wristRoll';
 
 /**
  * Discrete gestures are edge-triggered — they fire once on entry. Continuous gestures are

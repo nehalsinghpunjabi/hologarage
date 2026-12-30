@@ -2,12 +2,12 @@ import { Vector3 } from 'three';
 import { damp } from '../animations/damp';
 import { GRAB_CONFIG } from '../config/gesture.config';
 import { SPATIAL_CONFIG } from '../config/spatial.config';
-import { Landmark, TRACKING_CONFIG } from '../config/tracking.config';
+import { Landmark } from '../config/tracking.config';
 import { VEHICLE_TRANSFORM } from '../config/vehicle.config';
 import type { GestureId } from '../types/gesture';
 import type { HandFrame } from '../types/tracking';
 import type { FrameSystem } from '../types/system';
-import type { Seconds } from '../types/units';
+import type { Milliseconds, Normalized, Seconds } from '../types/units';
 import { clampToView, projectImageToScene, type Stage } from './stageProjection';
 import type { VehicleNodes } from './vehicleNodes';
 
@@ -27,6 +27,12 @@ export interface GraspSource {
     confidenceOf(id: GestureId): number;
     magnitudeOf(id: GestureId): number;
   };
+}
+
+/** Whether there is a car, and whether it has finished arriving — in practice `SpawnSystem`. */
+export interface Presence {
+  readonly spawned: boolean;
+  readonly complete: boolean;
 }
 
 /** Landmarks whose mean is a stable palm centre; all four are rigid relative to each other. */
@@ -49,122 +55,117 @@ function projectPalmToScene(stage: Stage, hand: HandFrame, out: Vector3): Vector
 }
 
 /**
- * Places the hologram above the palm and keeps it alive when the hand goes (FR-SPC-5, FR-TRK-4).
+ * Puts the car where the hand says, and leaves it there (FR-SPC-5, FR-GST-10/12).
  *
- * ## Why the offset is metric and not a guess
+ * ## Summoned over the palm, then placed
  *
- * The vehicle floats 0.175 m above the palm. That number means something only because the spatial
- * model in spec §6 is metric throughout — with normalized image coordinates the gap would visibly
- * grow and shrink as the user leaned toward the camera.
+ * Until it has finished appearing, the car sits above the palm that called it. From then on it stays
+ * where it is and only a pinch moves it. It used to trail the open hand all the time, which made the
+ * pinch pointless and meant the car could never be put down.
  *
- * The offset is a **fixed direction**, not the palm normal. Steering it by the normal swung the
- * vehicle in an arc around the hand whenever the wrist turned, so keeping it still demanded a
- * precise palm pose — the opposite of what this interaction wants. Wrist roll turns the car
- * during a grab, which is where rotation belongs; the resting position stays where it is put.
+ * ## Holding is relative
  *
- * ## Following, and holding
+ * A pinch takes hold from wherever the hand is, and the car then moves by as much as the hand does, times
+ * `moveGain`. Nothing jumps when the hold begins, and nobody has to aim. Either hand can do it.
  *
- * Untouched, the vehicle trails the hand loosely: it accompanies the user rather than being
- * welded to them, so an imperfect pose reads as natural motion instead of tracking failure. A
- * pinch tightens the follow and hands over rotation, and that is the entire manipulation model —
- * no selection state, no per-part modes.
+ * ## Dropouts are not releases
+ *
+ * Fingers blur and hide each other most while moving, which is when a hold matters most. A pinch that
+ * looks open, or a hand that disappears, has a moment to come back before the car is let go.
  *
  * ## Damping, not snapping
  *
- * The anchor eases toward its target rather than being assigned. Even interpolated between samples,
- * raw palm motion carries enough jitter to read as buzzing on an object held at arm's length. Damping
- * is frame-rate independent, so this feels identical at 60 and 144 Hz.
- *
- * ## Losing the hand is a pause, not a reset
- *
- * On tracking loss the anchor eases to a neutral hover instead of vanishing, and no state is
- * cleared. Re-acquisition blends back rather than snapping (FR-CTX-3).
+ * The anchor eases toward its target rather than being assigned. Even interpolated between samples, raw
+ * palm motion carries enough jitter to read as buzzing. Damping is frame-rate independent.
  */
 export class HologramAnchorSystem implements FrameSystem {
   readonly id = 'manipulation' as const;
 
   readonly #hands: HandProvider;
   readonly #nodes: VehicleNodes;
+  readonly #gestures: GraspSource;
   readonly #stage: Stage;
+  readonly #presence: Presence;
 
   /* Pre-allocated: this runs every frame and must not produce garbage (NFR-PRF-2). */
-  readonly #target = new Vector3();
-  readonly #neutral = new Vector3(0, SPATIAL_CONFIG.neutralHoverHeight, 0);
-  #tracked = false;
-  #sinceLost: Seconds = 0;
+  readonly #target = new Vector3(0, SPATIAL_CONFIG.neutralHoverHeight, 0);
+  readonly #palm = new Vector3();
+  readonly #lastPalm = new Vector3();
+
+  /** The palm the car is appearing over, or -1. */
+  #summoner = -1;
   #floatPhase: Seconds = 0;
 
-  /* Grab state. `#targetYaw` accumulates across grabs so the car keeps the angle it was left at. */
-  readonly #gestures: GraspSource;
-  #dominantIndex = -1;
-  #grabbing = false;
-  #hasRoll = false;
+  /** The hand holding the car, or -1. */
+  #holder = -1;
+  /** How long the hold has looked broken. */
+  #slipping: Milliseconds = 0;
+  /** False when the next reading has nothing to be compared with. */
+  #hasLast = false;
   #lastRoll = 0;
+  /** Roll since taking hold, and how much of it has been passed on to the car. */
+  #rolled = 0;
+  #turned = 0;
   #targetYaw: number = VEHICLE_TRANSFORM.displayYaw;
 
-  constructor(hands: HandProvider, nodes: VehicleNodes, gestures: GraspSource, stage: Stage) {
+  constructor(
+    hands: HandProvider,
+    nodes: VehicleNodes,
+    gestures: GraspSource,
+    stage: Stage,
+    presence: Presence,
+  ) {
     this.#hands = hands;
     this.#nodes = nodes;
     this.#gestures = gestures;
     this.#stage = stage;
+    this.#presence = presence;
   }
 
-  get tracking(): boolean {
-    return this.#tracked;
-  }
-
-  /** Index of the hand the vehicle is following, or -1. */
-  get followedHand(): number {
-    return this.#dominantIndex;
+  /** Index of the hand holding the car, or -1. */
+  get holdingHand(): number {
+    return this.#holder;
   }
 
   /** Whether the vehicle is currently held. */
   get grabbing(): boolean {
-    return this.#grabbing;
+    return this.#holder >= 0;
   }
 
-  update(delta: Seconds, elapsed: Seconds): void {
-    const anchor = this.#nodes.anchor;
+  update(delta: Seconds, _elapsed: Seconds): void {
+    const { anchor, orientation } = this.#nodes;
     if (anchor === null) return;
 
-    const hand = this.#dominantHand();
-
-    if (hand !== null) {
-      this.#tracked = true;
-      this.#sinceLost = 0;
-      projectPalmToScene(this.#stage, hand, this.#target);
-      /**
-       * A **fixed** offset — straight up, toward the viewer — not one steered by the palm normal.
-       *
-       * Following the normal meant the vehicle swung in an arc around the hand as the wrist
-       * turned, so holding it steady required holding a precise palm pose. That is the opposite
-       * of the requirement: the offset should be a stable place the car sits relative to the
-       * hand, and rotating the wrist should turn the *car*, not fling it sideways. Wrist roll now
-       * drives yaw during a grab, where it belongs, and the resting position stays put.
-       */
-      this.#target.y += SPATIAL_CONFIG.hologramOffset;
-      this.#target.z += SPATIAL_CONFIG.hologramForwardOffset;
-      /* A hand near an edge of the frame would otherwise push the car off screen. */
-      clampToView(
-        this.#stage,
-        this.#target,
-        SPATIAL_CONFIG.viewPadding.x,
-        SPATIAL_CONFIG.viewPadding.y,
-      );
+    if (this.#presence.complete) {
+      this.#updateHold(delta * 1000);
     } else {
-      this.#sinceLost += delta;
-      /* Inside the grace window the last target is held, so a dropped frame does not send the
-         vehicle drifting away and back (FR-TRK-4). */
-      if (this.#sinceLost * 1000 > TRACKING_CONFIG.lossGraceMs) {
-        this.#tracked = false;
-        this.#target.copy(this.#neutral);
-      }
+      this.#holder = -1;
+      this.#followSummoner();
     }
 
-    const grabbing = this.#updateGrab(hand);
+    /* The car, not just the hand, has to stay on screen. Clamping the target itself also means that
+       pushing on past the edge stores nothing up: coming back moves the car at once. */
+    clampToView(
+      this.#stage,
+      this.#target,
+      SPATIAL_CONFIG.viewPadding.x,
+      SPATIAL_CONFIG.viewPadding.y,
+    );
 
-    /* Outside the grab, so a turn still settles after the pinch is released. */
-    const orientation = this.#nodes.orientation;
+    const lambda = GRAB_CONFIG.grabLambda;
+    anchor.position.x = damp(anchor.position.x, this.#target.x, lambda, delta);
+    anchor.position.y = damp(anchor.position.y, this.#target.y, lambda, delta);
+    anchor.position.z = damp(anchor.position.z, this.#target.z, lambda, delta);
+    anchor.scale.setScalar(
+      damp(
+        anchor.scale.x,
+        this.grabbing ? GRAB_CONFIG.heldScale : 1,
+        GRAB_CONFIG.heldScaleLambda,
+        delta,
+      ),
+    );
+
+    /* Outside the hold, so a turn still settles after the pinch is released. */
     if (orientation !== null) {
       orientation.rotation.x = VEHICLE_TRANSFORM.displayPitch;
       orientation.rotation.y = damp(
@@ -175,28 +176,14 @@ export class HologramAnchorSystem implements FrameSystem {
       );
     }
 
-    /* Reacquisition blends over roughly the configured window rather than snapping. A held
-       vehicle follows harder, so the grab reads as contact rather than as suggestion. */
-    const lambda = !this.#tracked
-      ? 1000 / TRACKING_CONFIG.reacquireBlendMs
-      : grabbing
-        ? GRAB_CONFIG.grabLambda
-        : GRAB_CONFIG.followLambda;
-    anchor.position.x = damp(anchor.position.x, this.#target.x, lambda, delta);
-    anchor.position.y = damp(anchor.position.y, this.#target.y, lambda, delta);
-    anchor.position.z = damp(anchor.position.z, this.#target.z, lambda, delta);
-
-    this.#applyIdleFloat(delta, elapsed);
+    this.#applyIdleFloat(delta);
   }
 
   /**
-   * The idle bob (FR-SPN-5).
-   *
-   * Amplitude is 8 mm over a 4.2 s period — perceptible as "alive", never as bobbing. The phase
-   * advances on its own accumulator rather than reading `elapsed` directly, so the motion stays
-   * continuous across a tracking loss instead of jumping.
+   * The idle bob (FR-SPN-5). Amplitude is 8 mm over a 4.2 s period: perceptible as "alive", never as
+   * bobbing.
    */
-  #applyIdleFloat(delta: Seconds, _elapsed: Seconds): void {
+  #applyIdleFloat(delta: Seconds): void {
     const float = this.#nodes.float;
     if (float === null) return;
 
@@ -206,76 +193,91 @@ export class HologramAnchorSystem implements FrameSystem {
     float.position.y = Math.sin(phase) * SPATIAL_CONFIG.idleFloatAmplitude;
   }
 
-  /**
-   * Pinch-to-grab: hold the vehicle, and turn it with the wrist (FR-GST-10/12).
-   *
-   * Rotation is driven from the **wrist-roll channel**, which is measured for every hand every
-   * frame and never competes for the active gesture slot — so rolling the wrist while pinching
-   * cannot knock the pinch out of arbitration. The recognizer reports an absolute angle rather
-   * than a delta (a pure function cannot remember the previous frame), so the difference is taken
-   * here, which also means a dropped frame still yields a correct delta.
-   *
-   * @returns whether the vehicle is currently held.
-   */
-  #updateGrab(hand: HandFrame | null): boolean {
-    if (hand === null) {
-      this.#grabbing = false;
-      this.#hasRoll = false;
-      return false;
-    }
+  #followSummoner(): void {
+    if (!this.#presence.spawned) this.#targetYaw = VEHICLE_TRANSFORM.displayYaw;
 
-    const evaluator = this.#gestures.evaluatorFor(this.#dominantIndex);
-    const pinch = evaluator.confidenceOf('pinch');
-
-    /* Hysteresis, not a single threshold: one bar would make the grab chatter as confidence
-       crosses it, dropping and re-taking the car several times a second. */
-    this.#grabbing = this.#grabbing ? pinch >= GRAB_CONFIG.release : pinch >= GRAB_CONFIG.engage;
-
-    if (!this.#grabbing) {
-      /* Forget the reference angle so re-grabbing does not apply the roll accumulated while the
-         hand was free — otherwise letting go, turning the wrist and grabbing again would snap the
-         car through everything that happened in between. */
-      this.#hasRoll = false;
-      return false;
-    }
-
-    const roll = evaluator.magnitudeOf('wristRoll');
-    if (this.#hasRoll) {
-      /* The shortest way round. `atan2` jumps by 2π at ±π, and one hand's palm axis points that way
-         when it is held upright, so the seam is in the middle of its range rather than at an edge. */
-      const step = Math.atan2(Math.sin(roll - this.#lastRoll), Math.cos(roll - this.#lastRoll));
-      if (Math.abs(step) <= GRAB_CONFIG.maxRollDelta) {
-        this.#targetYaw += step * GRAB_CONFIG.rotationGain;
+    const { hands } = this.#hands;
+    /* Sticky: re-choosing by confidence every frame let two similar hands trade the car back and forth. */
+    if (hands[this.#summoner]?.present !== true) {
+      this.#summoner = -1;
+      for (let i = 0; i < hands.length; i++) {
+        const best = hands[this.#summoner]?.confidence ?? 0;
+        if (hands[i]!.present && hands[i]!.confidence > best) this.#summoner = i;
       }
     }
+    const hand = hands[this.#summoner];
+    /* The hand has gone: the car carries on appearing where it was. */
+    if (hand === undefined) return;
+
+    projectPalmToScene(this.#stage, hand, this.#target);
+    /* Straight up and toward the viewer, not along the palm normal, which would swing the car about as
+       the wrist turned. */
+    this.#target.y += SPATIAL_CONFIG.hologramOffset;
+    this.#target.z += SPATIAL_CONFIG.hologramForwardOffset;
+  }
+
+  #updateHold(elapsed: Milliseconds): void {
+    const { hands } = this.#hands;
+
+    if (this.#holder >= 0) {
+      const present = hands[this.#holder]?.present === true;
+      if (present && this.#pinch(this.#holder) >= GRAB_CONFIG.release) {
+        this.#slipping = 0;
+      } else {
+        this.#slipping += elapsed;
+        if (this.#slipping > (present ? GRAB_CONFIG.letGoMs : GRAB_CONFIG.lostHandMs)) {
+          this.#holder = -1;
+        } else {
+          /* A hand that vanished may be found again anywhere, so start afresh from there. One that only
+             seemed to open kept moving, and the car catches up. */
+          if (!present) this.#hasLast = false;
+          return;
+        }
+      }
+    }
+
+    if (this.#holder < 0) {
+      for (let i = 0; i < hands.length; i++) {
+        if (!hands[i]!.present || this.#pinch(i) < GRAB_CONFIG.engage) continue;
+        this.#holder = i;
+        this.#slipping = 0;
+        this.#hasLast = false;
+        this.#rolled = 0;
+        this.#turned = 0;
+        break;
+      }
+      if (this.#holder < 0) return;
+    }
+
+    projectPalmToScene(this.#stage, hands[this.#holder]!, this.#palm);
+    const roll = this.#gestures.evaluatorFor(this.#holder).magnitudeOf('wristRoll');
+    if (this.#hasLast) {
+      this.#target.x += (this.#palm.x - this.#lastPalm.x) * GRAB_CONFIG.moveGain;
+      this.#target.y += (this.#palm.y - this.#lastPalm.y) * GRAB_CONFIG.moveGain;
+      this.#turn(roll - this.#lastRoll);
+    }
+    this.#lastPalm.copy(this.#palm);
     this.#lastRoll = roll;
-    this.#hasRoll = true;
-    return true;
+    this.#hasLast = true;
   }
 
   /**
-   * The hand the vehicle follows.
-   *
-   * Sticky: once chosen, a hand keeps the vehicle until it leaves. Re-choosing by confidence every
-   * frame let two similar hands trade places, and the car jump between them.
+   * Wrist roll turns the car. The angle comes from its own channel, which never competes for the active
+   * gesture, so rolling the wrist cannot knock out the pinch.
    */
-  #dominantHand(): HandFrame | null {
-    const hands = this.#hands.hands;
-    const current = hands[this.#dominantIndex];
-    if (current?.present === true) return current;
+  #turn(difference: number): void {
+    /* The shortest way round. `atan2` jumps by 2π at ±π, and one hand's palm axis points that way when it
+       is held upright, so the seam is in the middle of its range rather than at an edge. */
+    const step = Math.atan2(Math.sin(difference), Math.cos(difference));
+    if (Math.abs(step) > GRAB_CONFIG.maxRollDelta) return;
+    this.#rolled += step;
+    const past = Math.max(Math.abs(this.#rolled) - GRAB_CONFIG.rotationSlack, 0);
+    const turned = Math.sign(this.#rolled) * past;
+    this.#targetYaw += (turned - this.#turned) * GRAB_CONFIG.rotationGain;
+    this.#turned = turned;
+  }
 
-    this.#dominantIndex = -1;
-    let best: HandFrame | null = null;
-    for (let i = 0; i < hands.length; i++) {
-      const hand = hands[i]!;
-      if (!hand.present) continue;
-      if (best === null || hand.confidence > best.confidence) {
-        best = hand;
-        /* The evaluator index must track the hand index, or the grab would read a different
-           hand's pinch than the one positioning the vehicle. */
-        this.#dominantIndex = i;
-      }
-    }
-    return best;
+  #pinch(index: number): Normalized {
+    return this.#gestures.evaluatorFor(index).confidenceOf('pinch');
   }
 }

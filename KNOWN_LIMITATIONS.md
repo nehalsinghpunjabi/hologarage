@@ -13,18 +13,19 @@ of them disables itself through `ContractValidator` and reports the reason in th
 developer overlay. **Dropping in a model that provides the missing parts enables the feature with
 no code change** — that is what the contract-first loader exists for.
 
-| Feature                                 | Status   | Cause                                                                                                                                                                                                                                         |
-| --------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Door interaction (FR-DOR-*, FR-GST-6/7) | Disabled | The asset merges both doors into the paint, carbon, glass and interior meshes. Assigning them is a labelling decision across four materials, and the Agera's dihedral synchro-helix motion needs an authored clip the asset does not contain. |
-| Steering-wheel animation                | Disabled | Merged into `Interior_Geo_lodA` (32,746 triangles, one mesh).                                                                                                                                                                                 |
-| Exhaust glow (FR-ENG-2)                 | Disabled | Merged into the body carbon meshes.                                                                                                                                                                                                           |
-| Staged brake lights (FR-ENG-2)          | Partial  | Front and rear lights share one mesh, so headlights and brake lights cannot be lit in sequence. All lights currently rise together.                                                                                                           |
+| Feature                        | Status   | Cause                                                                                                                               |
+| ------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Steering-wheel animation       | Disabled | Merged into `Interior_Geo_lodA` (32,746 triangles, one mesh).                                                                       |
+| Exhaust glow (FR-ENG-2)        | Disabled | Merged into the body carbon meshes.                                                                                                 |
+| Staged brake lights (FR-ENG-2) | Partial  | Front and rear lights share one mesh, so headlights and brake lights cannot be lit in sequence. All lights currently rise together. |
 
-`ASSET_VALIDATION.md` §5 specifies the Blender work — roughly 5–8 hours — and re-running
-`node build/adaptVehicle.mjs` afterwards re-applies the wheel and caliper clustering.
+If the model is ever re-exported, run `node build/adaptVehicle.mjs` and then `node build/splitPanels.mjs`.
+The second needs `build/agera.panels.json` to be made again, because it lists triangles by number.
+
+Where a panel lifts off, small gaps show around the tail lights and vents, which stay on the body.
 
 **What does work on this asset:** body, four independently separated wheels with correct axle
-pivots, four brake calipers, combined lights, materialization, selection, engine, and vehicle
+pivots, four brake calipers, opening doors, hood and engine cover, combined lights, materialization, selection, engine, and vehicle
 rotation.
 
 ---
@@ -38,20 +39,21 @@ open palm, spawned the car, tracked the hand, and started the engine on a thumbs
 | Item                        | Status                                                                                                                                              |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Gesture reliability         | Unmeasured. Six photographs, 60 variations, no errors — but still images, from one source. Definition of Done #3 (ten attempts per gesture) is open |
-| **Pinch on a real hand**    | Never tested; no photograph available shows one. Synthetic hands only                                                                               |
+| **Pinch on a real hand**    | Reported hard to use on a real webcam, then reworked. The rework is tested on synthetic hands only                                                  |
+| **Two palms, and fist**     | Two palms: synthetic hands only. Fist: no errors on the photographs, not tried live                                                                 |
 | Camera grant and disconnect | Denial and retry are exercised. Unplugging a camera mid-session is not                                                                              |
 
 ---
 
 ## Waived requirements
 
-Specified, not built, and not needed by the three-gesture version. [ROADMAP.md](ROADMAP.md) says where
+Specified, not built, and not needed by the current version. [ROADMAP.md](ROADMAP.md) says where
 each would go.
 
 | Requirement                                                                           | State                                                                                                                                          |
 | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sound (FR-AUD-*)                                                                      | Spawn, engine and mute only; no door or selection cues. Sound needs one click or key press first, because browsers do not count a hand gesture |
-| Selecting and dragging individual parts (FR-SEL-*, FR-GST-3/10/11)                    | Selection, wheels and doors have controllers, all dormant. A pinch always holds the whole car                                                  |
+| Selecting and dragging individual parts (FR-SEL-*, FR-GST-3/10/11)                    | Selection and wheels have controllers, both dormant. Panels open together, not one by one. A pinch always holds the whole car                  |
 | Two-hand scaling (FR-GST-13)                                                          | Not started                                                                                                                                    |
 | One Euro landmark filtering (FR-REC-8)                                                | `OneEuroFilter` exists and is tested, but nothing uses it. Interpolation and damping do the smoothing                                          |
 | Garage, floor, fog, reflections, depth of field, camera drift (FR-CAM-*, NFR-VIS-2/4) | Superseded by the camera-first design. The scene modules remain, unmounted                                                                     |
@@ -87,10 +89,10 @@ Measured on an Intel Iris Xe laptop (i5-1135G7), 1920×1080. Details in
 
 ## Deliberate deviations
 
-| Deviation                                                                    | Reason                                                                                                   |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Bloom is threshold-based, not selective                                      | Selective bloom needs a second full scene pass                                                           |
-| Materialization dissolves by `discard`, not alpha                            | Transparency would mean sorting, lost depth writes and overdraw                                          |
-| Glass is tinted, not refractive                                              | Refraction made three.js draw the whole car twice, and could not have shown the webcam through it anyway |
-| Missing doors and lights are reported in diagnostics, not the HUD (FR-AST-7) | No active gesture uses them, and the notice sat on top of the user                                       |
-| Draco and Meshopt decoders not wired                                         | The model uses neither, and both need decoders vendored to satisfy the no-runtime-CDN rule               |
+| Deviation                                                         | Reason                                                                                                   |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Bloom is threshold-based, not selective                           | Selective bloom needs a second full scene pass                                                           |
+| Materialization dissolves by `discard`, not alpha                 | Transparency would mean sorting, lost depth writes and overdraw                                          |
+| Glass is tinted, not refractive                                   | Refraction made three.js draw the whole car twice, and could not have shown the webcam through it anyway |
+| Missing parts are reported in diagnostics, not the HUD (FR-AST-7) | No active gesture uses them, and the notice sat on top of the user                                       |
+| Draco and Meshopt decoders not wired                              | The model uses neither, and both need decoders vendored to satisfy the no-runtime-CDN rule               |

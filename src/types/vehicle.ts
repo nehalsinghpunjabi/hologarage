@@ -12,6 +12,8 @@ export type PartId =
   | 'body'
   | 'doorDriver'
   | 'doorPassenger'
+  | 'hood'
+  | 'engineCover'
   | 'steeringWheel'
   | 'wheelFrontLeft'
   | 'wheelFrontRight'
@@ -27,6 +29,9 @@ export type PartId =
   | 'exhaust';
 
 export type DoorId = Extract<PartId, 'doorDriver' | 'doorPassenger'>;
+
+/** Everything that opens. */
+export type PanelId = DoorId | Extract<PartId, 'hood' | 'engineCover'>;
 
 export type WheelId = Extract<
   PartId,

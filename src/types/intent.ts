@@ -17,6 +17,8 @@ export type Intent =
   | { readonly type: 'SPAWN_VEHICLE' }
   | { readonly type: 'SET_DOOR_TARGET'; readonly door: DoorId; readonly target: Normalized }
   | { readonly type: 'CLOSE_ALL_DOORS' }
+  | { readonly type: 'TOGGLE_PANELS' }
+  | { readonly type: 'DISMISS_VEHICLE' }
   | { readonly type: 'START_ENGINE' }
   | { readonly type: 'SELECT_PART'; readonly part: PartId | null }
   | { readonly type: 'GRAB_BEGIN'; readonly part: PartId }

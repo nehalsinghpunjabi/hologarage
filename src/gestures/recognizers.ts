@@ -100,12 +100,18 @@ function curl(hand: ReadonlyHandFrame, mcp: number, tip: number): number {
   return 1 - extension(hand, mcp, tip);
 }
 
-/** The thumb has its own thresholds; it is shorter than the fingers. */
-function thumbExtension(hand: ReadonlyHandFrame): number {
+/**
+ * How far the thumb tip stands clear of the index knuckle: 0 tucked in, 1 raised.
+ *
+ * Thumb *length* barely separates a thumbs-up from a fist: MediaPipe reports 0.79–1.09 spans for one and
+ * 0.69–0.83 for the other. This does: 0.84–1.06 against 0.36–0.50, measured on photographs (see
+ * `recordedHands.test.ts`).
+ */
+function thumbClear(hand: ReadonlyHandFrame): number {
   return ramp(
-    span(hand, Landmark.ThumbMcp, Landmark.ThumbTip),
-    GESTURE_GEOMETRY.thumbCurled,
-    GESTURE_GEOMETRY.thumbExtended,
+    span(hand, Landmark.ThumbTip, Landmark.IndexMcp),
+    GESTURE_GEOMETRY.thumbTucked,
+    GESTURE_GEOMETRY.thumbClear,
   );
 }
 
@@ -194,18 +200,21 @@ export function openPalm(hand: ReadonlyHandFrame, out: GestureScore): void {
 }
 
 export function pinch(hand: ReadonlyHandFrame, out: GestureScore): void {
-  const distance = span(hand, Landmark.ThumbTip, Landmark.IndexTip);
+  read(pointA, hand, Landmark.ThumbTip);
+  read(pointB, hand, Landmark.IndexTip);
+  const gap =
+    Math.hypot(
+      pointA.x - pointB.x,
+      pointA.y - pointB.y,
+      (pointA.z - pointB.z) * GESTURE_GEOMETRY.pinchDepthWeight,
+    ) / handScale(hand);
   /* Inverted ramp: closer means stronger. */
-  const proximity = 1 - ramp(distance, GESTURE_GEOMETRY.pinchClosed, GESTURE_GEOMETRY.pinchOpen);
+  const proximity = 1 - ramp(gap, GESTURE_GEOMETRY.pinchClosed, GESTURE_GEOMETRY.pinchOpen);
 
-  /* Proximity alone is not a pinch. On a thumbs-up the curled index tip sits close to the
-     extended thumb tip, which scored full strength and — being level-driven — suppressed the
-     discrete thumbs-up. Requiring the index to be out distinguishes a pinch from a thumb
-     resting against a closed hand. */
   const indexOut = ramp(
-    extension(hand, Landmark.IndexMcp, Landmark.IndexTip),
-    0,
-    GESTURE_GEOMETRY.pinchIndexExtension,
+    span(hand, Landmark.IndexMcp, Landmark.IndexTip),
+    GESTURE_GEOMETRY.pinchIndexFolded,
+    GESTURE_GEOMETRY.pinchIndexOut,
   );
 
   const strength = Math.min(proximity, indexOut);
@@ -213,15 +222,14 @@ export function pinch(hand: ReadonlyHandFrame, out: GestureScore): void {
 }
 
 /**
- * A closed fist requires the thumb folded as well as the fingers.
+ * Every finger folded and the thumb with them.
  *
- * The thumb term is what makes `fist` and `thumbsUp` mutually exclusive. Without it, `fist`
- * scored at least as high as `thumbsUp` on **every** possible input — because `thumbsUp` was
- * defined as `min(verticality, fistScore)` — so a thumbs-up was recognized as a fist and fired
- * "close all doors" instead of "start engine".
+ * The thumb is what separates this from a thumbs-up, and it is judged by where its tip is rather than
+ * how long it looks: MediaPipe reports a folded thumb nearly as long as a raised one. Both recognizers
+ * use the same measure from opposite ends, so they cannot both be sure.
  */
 export function fist(hand: ReadonlyHandFrame, out: GestureScore): void {
-  write(out, Math.min(fingersCurled(hand), 1 - thumbExtension(hand)));
+  write(out, Math.min(fingersCurled(hand), 1 - thumbClear(hand)));
 }
 
 export function peace(hand: ReadonlyHandFrame, out: GestureScore): void {
@@ -275,16 +283,7 @@ export function thumbsUp(hand: ReadonlyHandFrame, out: GestureScore): void {
     GESTURE_GEOMETRY.thumbsUpVertical,
   );
 
-  /* Thumb *length* barely separates a thumbs-up from a fist: MediaPipe reports 0.79–1.09 spans for
-     one and 0.69–0.83 for the other. How far the tip stands clear of the index knuckle does:
-     0.84–1.06 against 0.36–0.50, measured on photographs (see `recordedHands.ts`). */
-  const clear = ramp(
-    span(hand, Landmark.ThumbTip, Landmark.IndexMcp),
-    GESTURE_GEOMETRY.thumbTucked,
-    GESTURE_GEOMETRY.thumbClear,
-  );
-
-  write(out, Math.min(fingersCurled(hand), clear, vertical));
+  write(out, Math.min(fingersCurled(hand), thumbClear(hand), vertical));
 }
 
 export function point(hand: ReadonlyHandFrame, out: GestureScore): void {

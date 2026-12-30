@@ -1,0 +1,85 @@
+{
+  "comment": "Triangles of each merged body mesh that belong to an opening panel, as start,count runs. Read by splitPanels.mjs.",
+  "length": 4.293,
+  "meshes": {
+    "Kit1_Carbon1_Geo_lodA_Koenigsegg_AgeraRSRewardRecycled_2017Carbon1_Material_0": {
+      "doorPassenger": [658, 482],
+      "engineCover": [
+        5387, 3, 5395, 4, 5403, 4, 6050, 3, 6058, 4, 6066, 4, 7183, 7798, 14983, 1, 14985, 7, 14993,
+        6, 15001, 2516, 17519, 1, 17521, 7, 17529, 6, 17537, 2594
+      ],
+      "hood": [6006, 44, 20131, 3622],
+      "doorDriver": [88, 482]
+    },
+    "Interior_Geo_lodA_Koenigsegg_AgeraRSRewardRecycled_2017InteriorA_Material_0": {
+      "doorPassenger": [
+        1425, 4, 1741, 10, 1792, 37, 1831, 98, 2360, 5, 2375, 2, 2381, 2, 2795, 28, 2829, 4, 2903,
+        74, 3541, 280, 4531, 5, 16996, 318, 17469, 190, 19224, 28, 29124, 1100
+      ],
+      "doorDriver": [
+        1319, 98, 1421, 4, 1722, 15, 1755, 37, 2377, 4, 2721, 56, 2783, 4, 2833, 46, 3261, 280,
+        4514, 5, 10967, 318, 11814, 56, 14601, 162, 28024, 1100
+      ]
+    },
+    "Base_Geo_lodA_Koenigsegg_AgeraRSRewardRecycled_2017Base_Material_0": {
+      "hood": [820, 134],
+      "doorPassenger": [106, 38],
+      "engineCover": [0, 68, 756, 64],
+      "doorDriver": [68, 38]
+    },
+    "Grille1_Geo_lodA_Koenigsegg_AgeraRSRewardRecycled_2017Grille1A_Material_0": {
+      "engineCover": [0, 124]
+    },
+    "Grille2_Geo_lodA_Koenigsegg_AgeraRSRewardRecycled_2017Grille2A_Material_0": {
+      "hood": [484, 220],
+      "engineCover": [256, 138, 422, 62]
+    },
+    "Window_Geo_lodA_Koenigsegg_AgeraRSRewardRecycled_2017Window_Material_0": {
+      "hood": [2052, 280],
+      "engineCover": [940, 904],
+      "doorPassenger": [1948, 104],
+      "doorDriver": [1844, 104]
+    },
+    "Carbon1M_Geo_lodA_Koenigsegg_AgeraRSRewardRecycled_2017Carbon1_Material_0": {
+      "doorPassenger": [4945, 49, 5114, 120, 19202, 684, 20028, 1302],
+      "engineCover": [825, 24, 873, 24, 1165, 88],
+      "doorDriver": [4704, 120, 4896, 49, 17074, 632, 17848, 1354]
+    },
+    "WindowInside_Geo_lodA_Koenigsegg_AgeraRSRewardRecycled_2017Window_Material_0": {
+      "doorPassenger": [140, 32],
+      "engineCover": [40, 68],
+      "doorDriver": [108, 32]
+    },
+    "Badge_Geo_lodA_Koenigsegg_AgeraRSRewardRecycled_2017BadgeA_Material_0": {
+      "doorPassenger": [171, 124],
+      "engineCover": [12, 35],
+      "hood": [4, 8, 295, 102],
+      "doorDriver": [47, 124]
+    },
+    "Coloured_Geo_lodA_Koenigsegg_AgeraRSRewardRecycled_2017Coloured_Material_0": {
+      "doorPassenger": [
+        18521, 308, 18851, 22, 21062, 421, 21825, 169, 36261, 1418, 42439, 36, 42511, 36
+      ],
+      "engineCover": [6591, 256, 28075, 64, 30097, 140, 30947, 717, 31674, 1115],
+      "hood": [
+        26402, 100, 26508, 98, 26666, 46, 26758, 602, 39826, 38, 40217, 186, 40412, 30, 40768, 186,
+        41987, 118, 42143, 296, 42583, 142
+      ],
+      "doorDriver": [
+        4411, 40, 18213, 308, 18829, 22, 20641, 421, 21656, 169, 32789, 1418, 42475, 36, 42547, 36
+      ]
+    },
+    "body:Kit1_Paint_Geo_lodABody_lodA_body:Kit1_Paint_Geo_lodASG1_0": {
+      "doorPassenger": [11003, 406, 11545, 1071],
+      "engineCover": [5592, 3798],
+      "hood": [2114, 84, 12616, 1690],
+      "doorDriver": [9390, 406, 9932, 1071]
+    },
+    "body:Kit1_Paint_Geo_lodABody_lodA_body:phong3SG1_0": {
+      "engineCover": [1638, 1076],
+      "hood": [410, 40, 604, 40, 2754, 74],
+      "doorPassenger": [2734, 20],
+      "doorDriver": [2714, 20]
+    }
+  }
+}

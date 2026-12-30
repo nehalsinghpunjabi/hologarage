@@ -16,7 +16,7 @@ import type { ResolutionResult } from './PartResolver';
  * ## Wording
  *
  * Degradation messages name the **asset** as the cause, because that is where the limitation
- * lives. "Door interaction unavailable — the asset has no separated door geometry" tells the
+ * lives. "Wheel spin unavailable — the asset has no separate wheels" tells the
  * reader what to fix; "doors not supported" implies the software cannot do it.
  */
 

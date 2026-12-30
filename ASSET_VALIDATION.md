@@ -140,16 +140,15 @@ bit-for-bit unchanged. This step cannot have degraded visual quality.
 
 Against the asset contract in `PROJECT_SPEC.md` §9.2:
 
-| Part                      | Required | Status                                                        |
-| ------------------------- | -------- | ------------------------------------------------------------- |
-| Body / chassis            | **yes**  | ✅ `body` + `bodyPaint`                                       |
-| Wheels ×4                 | no       | ✅ automatically separated, pivots established                |
-| Brake calipers ×4         | no       | ✅ automatically separated, pivots established                |
-| Headlights / brake lights | no       | ⚠️ present as one `lights` node; front and rear share a mesh  |
-| Driver door               | no       | ❌ **blocked** — see §5                                       |
-| Passenger door            | no       | ❌ **blocked** — see §5                                       |
-| Steering wheel            | no       | ❌ inside `Interior_Geo_lodA`; same class of problem as doors |
-| Exhaust                   | no       | ❌ inside the carbon meshes; same class of problem            |
+| Part                      | Required | Status                                                       |
+| ------------------------- | -------- | ------------------------------------------------------------ |
+| Body / chassis            | **yes**  | ✅ `body` + `bodyPaint`                                      |
+| Wheels ×4                 | no       | ✅ automatically separated, pivots established               |
+| Brake calipers ×4         | no       | ✅ automatically separated, pivots established               |
+| Headlights / brake lights | no       | ⚠️ present as one `lights` node; front and rear share a mesh |
+| Doors, hood, engine cover | no       | ✅ separated by `build/splitPanels.mjs` — see §5             |
+| Steering wheel            | no       | ❌ inside `Interior_Geo_lodA`; not separated                 |
+| Exhaust                   | no       | ❌ inside the carbon meshes; same class of problem           |
 
 Every required part is present. The absent optional parts disable only their own feature and are
 reported by the validator, never thrown (FR-AST-7).
@@ -158,75 +157,30 @@ reported by the validator, never thrown (FR-AST-7).
 
 ---
 
-## 5. Blocker — doors cannot be adapted automatically
+## 5. Doors, hood and engine cover
 
-### What cannot be automated
+An earlier version of this section called these impossible to separate without hours of Blender work. That
+was wrong. It showed that no triangle joins a door to the car, and then stopped, because deciding which
+shells make up "the door" seemed to need a person looking at the result. Rendering the candidates settled
+it.
 
-Producing `doorDriver` and `doorPassenger` node groups that open correctly.
+`build/agera.panels.json` records the decision: which triangles of each merged mesh belong to which panel.
+`build/splitPanels.mjs` moves them into groups of their own, on their hinges. All 175,040 triangles come out
+exactly where they went in.
 
-### Why
+    node build/splitPanels.mjs <adapted.glb> public/models/agera.glb
 
-**It is a labelling problem, not a topology problem.** The shells separate cleanly — 256 of them
-fall inside the candidate door region and none straddles its boundary. The difficulty is deciding
-_which_ of those 256 shells constitute "the door".
+Choices worth knowing:
 
-Three specific reasons a heuristic cannot settle it:
+- A door takes its skin, inner panel, glass, mirror and door card. The hinge arm stays on the body.
+- The rear clamshell and the side intake are one shell. It is cut along the crease between them, and the
+  intake stays on the body; otherwise its long front blade stands up like a spike when the cover opens.
+- The door motion is an approximation of the real dihedral mechanism: out by 30 cm, then upright about the
+  front corner.
 
-1. **A door is a multi-material assembly.** Its outer skin lives in `bodyPaint`, its inner panel in
-   `Carbon1M_Geo_lodA`, its glass in `Window_Geo_lodA`, its trim and card in `Interior_Geo_lodA`.
-   Any spatial box that captures all of them also captures fixed structure: the sill, the B-pillar,
-   the seat, part of the dashboard. Of the 256 shells in the region, 200 are interior shells, and
-   the seat sits inside the same box as the door card.
+The manifest refers to triangles by number, so it fits this file only. The script stops if a mesh is missing.
 
-2. **The door boundary is a design decision.** Does the door carry the mirror? The window frame?
-   The sill trim? Different answers are all defensible, and picking one without seeing the result
-   rendered is guesswork. A wrong grouping does not fail loudly — it tears a seat or a pillar off
-   the car mid-animation.
-
-3. **The Agera's door is not a hinge.** It uses Koenigsegg's dihedral synchro-helix mechanism: the
-   door rotates about a moving axis, swinging outward while rotating roughly 90°. `PivotBuilder`'s
-   derived vertical hinge (FR-AST-5) would produce a conventional swing that is visibly wrong for
-   this car. The correct motion needs an authored path, which is exactly what an animation clip is
-   for — and the asset has none.
-
-### What manual Blender work is required
-
-1. **Isolate each door.** In Edit Mode, select the door shells across the paint, carbon, window and
-   interior meshes and separate them (`P → Selection`) into `doorDriver` and `doorPassenger`
-   objects. Shells are already disconnected, so this is selection work, not cutting.
-2. **Set the pivots.** Place each object's origin at the real hinge point on the A-pillar.
-3. **Author the motion.** Either key a short open/close clip reproducing the dihedral swing and
-   export it as a glTF animation — which the loader will prefer automatically (FR-AST-6) — or
-   supply the hinge axis and let the procedural controller drive a simple rotation.
-4. **Re-export** as GLB with `+Y up`, keeping materials and UVs.
-
-While inside the file, the same pass can cheaply resolve the other three gaps:
-
-- **Steering wheel** — separate from `Interior_Geo_lodA`, origin on the column axis.
-- **Exhaust** — separate from the carbon meshes.
-- **Lights** — split `Light_Geo_lodA` into front and rear (its shells already sit at
-  z ≈ +0.46 and z ≈ −0.47, so a box select divides them), enabling the staged headlight →
-  brake-light sequence in FR-ENG-2.
-
-### Estimated effort
-
-| Task                                 | Effort                                             |
-| ------------------------------------ | -------------------------------------------------- |
-| Isolate and separate both doors      | 1.5 – 2.5 h                                        |
-| Set hinge origins                    | 0.5 h                                              |
-| Author dihedral open/close clips     | 1.5 – 3 h                                          |
-| Steering wheel, exhaust, light split | 1 – 1.5 h                                          |
-| Re-export and re-validate            | 0.5 h                                              |
-| **Total**                            | **5 – 8 hours** for someone comfortable in Blender |
-
-Re-running `node build/adaptVehicle.mjs` on the revised file re-applies the wheel and caliper
-clustering, so that work is not lost.
-
-### If the doors are not authored
-
-The architecture already handles it. `ContractValidator` reports the missing parts, the door
-feature disables itself, and everything else — spawn, selection, engine, wheels, rotation — runs
-normally (FR-ERR-3, FR-AST-7). Nothing else is blocked.
+The steering wheel, exhaust and separate front and rear lights could be done the same way.
 
 ---
 

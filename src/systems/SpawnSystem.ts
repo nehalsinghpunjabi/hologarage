@@ -9,6 +9,14 @@ import type { Milliseconds, Seconds } from '../types/units';
 import type { VehicleNodes } from './vehicleNodes';
 import type { VehicleRuntime } from './VehicleRuntime';
 
+const DISMISS_MS = 700;
+
+/**
+ * How long after a dismissal an open palm is ignored. The hand that made the fist has to open again, and
+ * would otherwise bring the car straight back.
+ */
+const RESPAWN_BLOCK_MS = 1500;
+
 /**
  * Drives the materialization sequence (FR-SPN-1 … FR-SPN-5).
  *
@@ -20,10 +28,11 @@ import type { VehicleRuntime } from './VehicleRuntime';
  * gating progress on tracking — produces a car frozen at 40% dissolve, which looks like a bug and
  * has no recovery path.
  *
- * ## Once per session (FR-SPN-4)
+ * ## Once per summoning (FR-SPN-4)
  *
- * A second open palm is a no-op. Re-running the sequence on an already-materialized vehicle would
+ * An open palm while the car is there is a no-op. Re-running the sequence on an already-materialized vehicle would
  * dissolve it away and rebuild it, which reads as a glitch rather than as a command.
+ * `dismiss` plays the dissolve backwards, after which it can be summoned again.
  */
 export class SpawnSystem implements FrameSystem {
   readonly id = 'spawn' as const;
@@ -40,6 +49,9 @@ export class SpawnSystem implements FrameSystem {
   };
   #startedAt: Milliseconds | null = null;
   #complete = false;
+  #dismissedAt: Milliseconds = Number.NEGATIVE_INFINITY;
+  /** How solid the car was when dismissed, which may be mid-spawn. Null unless dissolving. */
+  #dissolvingFrom: number | null = null;
 
   constructor(vehicle: VehicleRuntime, nodes: VehicleNodes) {
     this.#vehicle = vehicle;
@@ -52,7 +64,7 @@ export class SpawnSystem implements FrameSystem {
   }
 
   get spawned(): boolean {
-    return this.#startedAt !== null;
+    return this.#startedAt !== null && this.#dissolvingFrom === null;
   }
 
   get complete(): boolean {
@@ -63,11 +75,22 @@ export class SpawnSystem implements FrameSystem {
   begin(): void {
     if (this.#startedAt !== null) return;
     if (this.#vehicle.rig === null) return;
+    if (performance.now() - this.#dismissedAt < RESPAWN_BLOCK_MS) return;
 
     this.#startedAt = performance.now();
     this.#complete = false;
     this.#timeline.reset();
     useAppStore.getState().setVehicleStatus('spawning');
+  }
+
+  /** Dissolves the car away. Ignored if there is none. */
+  dismiss(): void {
+    const { rig } = this.#vehicle;
+    if (!this.spawned || rig === null) return;
+    this.#dismissedAt = performance.now();
+    this.#dissolvingFrom = rig.uniforms.uMaterialize.value;
+    this.#complete = false;
+    if (this.#nodes.particles !== null) this.#nodes.particles.visible = false;
   }
 
   update(_delta: Seconds, _elapsed: Seconds): void {
@@ -87,6 +110,16 @@ export class SpawnSystem implements FrameSystem {
       return;
     }
 
+    if (this.#dissolvingFrom !== null) {
+      const left = 1 - (performance.now() - this.#dismissedAt) / DISMISS_MS;
+      rig.uniforms.uMaterialize.value = Math.max(left, 0) * this.#dissolvingFrom;
+      if (left <= 0) {
+        this.#reset();
+        useAppStore.getState().setVehicleStatus('ready');
+      }
+      return;
+    }
+
     const elapsedMs = performance.now() - this.#startedAt;
     this.#timeline.seek(elapsedMs);
     const { gather, spiral, materialize, pulse } = this.#timeline.progress;
@@ -103,8 +136,9 @@ export class SpawnSystem implements FrameSystem {
     }
   }
 
-  reset(): void {
+  #reset(): void {
     this.#startedAt = null;
+    this.#dissolvingFrom = null;
     this.#complete = false;
     this.#timeline.reset();
   }

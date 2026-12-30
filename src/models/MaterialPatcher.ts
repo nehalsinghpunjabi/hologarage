@@ -90,7 +90,8 @@ const FRAGMENT_BODY = /* glsl */ `
     // The sweep resolves the vehicle from the ground up; a small band above it is the leading
     // edge, which is what makes the dissolve read as construction rather than as a fade.
     float sweep = uMaterialize * 1.25 - 0.15;
-    float edge = sweep - vHoloHeight;
+    // Opened panels reach above the car's own height; they count as its top, or they would never resolve.
+    float edge = sweep - min(vHoloHeight, 1.0);
 
     if (edge < 0.0) discard;
 

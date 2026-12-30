@@ -139,7 +139,7 @@ The car sits in a chain of nodes, and each has exactly one owner:
 
 ```mermaid
 flowchart LR
-    A[HologramAnchor<br/>follows the palm] --> F[FloatOffset<br/>gentle bob]
+    A[HologramAnchor<br/>where a pinch put it] --> F[FloatOffset<br/>gentle bob]
     F --> O[VehicleOrientation<br/>wrist turn, engine shake]
     O --> N[Normalization<br/>makes any model 35 cm long]
     N --> G[the model]
@@ -154,6 +154,9 @@ All systems run from a single per-frame callback in a fixed order (`FRAME_ORDER`
 you what happens in a frame.
 
 ## 7. Putting the car on the hand
+
+The car appears over your palm and then stays put. A pinch moves it by as much as the hand moves, times
+1.5, from wherever the hand happens to be.
 
 The camera feed is an ordinary `<video>` filling the window, with a transparent 3D canvas on top.
 Lining them up takes three corrections, all in `stageProjection.ts`:
@@ -176,8 +179,8 @@ The car does not jump to the hand. Every frame it covers a _fraction_ of the rem
 The fraction is computed from elapsed time (`animations/damp.ts`), not fixed per frame. A fixed
 "10% per frame" would be twice as fast on a 120 Hz screen.
 
-Pinching raises the rate, so a held car feels attached and a free one trails along. Doors, for models
-that have them, use a **spring** instead: something with momentum that settles.
+The doors, hood and engine cover use a **spring** instead: something with momentum that settles, so
+closing them halfway through opening looks natural.
 
 ## 9. The hologram effect
 

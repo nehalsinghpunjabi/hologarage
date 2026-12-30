@@ -31,6 +31,8 @@ const FACTORIES: FactoryTable = {
   SPAWN_VEHICLE: () => ({ type: 'SPAWN_VEHICLE' }),
   SET_DOOR_TARGET: () => ({ type: 'SET_DOOR_TARGET', door: 'doorDriver', target: 0 }),
   CLOSE_ALL_DOORS: () => ({ type: 'CLOSE_ALL_DOORS' }),
+  TOGGLE_PANELS: () => ({ type: 'TOGGLE_PANELS' }),
+  DISMISS_VEHICLE: () => ({ type: 'DISMISS_VEHICLE' }),
   START_ENGINE: () => ({ type: 'START_ENGINE' }),
   SELECT_PART: () => ({ type: 'SELECT_PART', part: null }),
   GRAB_BEGIN: () => ({ type: 'GRAB_BEGIN', part: 'body' }),
@@ -95,6 +97,14 @@ export class IntentQueue {
 
   spawnVehicle(): void {
     this.#items.push(this.#acquire('SPAWN_VEHICLE'));
+  }
+
+  togglePanels(): void {
+    this.#items.push(this.#acquire('TOGGLE_PANELS'));
+  }
+
+  dismissVehicle(): void {
+    this.#items.push(this.#acquire('DISMISS_VEHICLE'));
   }
 
   closeAllDoors(): void {

@@ -110,7 +110,7 @@ flowchart TB
     subgraph SYSTEMS["systems/"]
         SEL[SelectionSystem<br/>raycast, hover, select]
         SPAWN[SpawnSystem]
-        DOOR[DoorController]
+        DOOR[PanelController]
         WHEEL[WheelController]
         ENGINE[EngineController]
         MANIP[ManipulationSystem<br/>grab, rotate]
@@ -877,13 +877,13 @@ overrides it entirely (FR-AST-6). The heuristic is a sensible default, not a cla
 
 ### 10.3 Controllers
 
-| Controller           | Hot state                               | Behaviour                                                                                                                                       |
-| -------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DoorController`     | Per door: `angle`, `target`, `velocity` | Critically-damped spring toward target; clamps to `[0, 72°]`; on release settles to nearer limit (FR-DOR-1/2/4/5)                               |
-| `WheelController`    | Per wheel: `angle`, `angularVelocity`   | Integrates velocity; applies friction on release until rest; rotation applied to wheel pivot only, so calipers stay fixed (FR-WHL-3/4/5/6)      |
-| `EngineController`   | `intensity` 0→1, vibration phase        | Staged emissive ramp (headlights → brake lights → dash → exhaust), drives a single shared uniform so all emissives stay coherent (FR-ENG-2/4/6) |
-| `ManipulationSystem` | Grab anchor, rotation velocity          | Applies grab deltas to `VehicleOrientation` with damping and inertia (FR-GST-3/4/12)                                                            |
-| `SpawnSystem`        | Timeline progress                       | Advances the paused GSAP timeline, drives particle and materialization uniforms (FR-SPN-1)                                                      |
+| Controller           | Hot state                             | Behaviour                                                                                                                                       |
+| -------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PanelController`    | Per panel: opening, `target`, delay   | Critically-damped spring toward target; doors, hood and engine cover, moved as `PANEL_MOTION` says (FR-DOR-1/2/5)                               |
+| `WheelController`    | Per wheel: `angle`, `angularVelocity` | Integrates velocity; applies friction on release until rest; rotation applied to wheel pivot only, so calipers stay fixed (FR-WHL-3/4/5/6)      |
+| `EngineController`   | `intensity` 0→1, vibration phase      | Staged emissive ramp (headlights → brake lights → dash → exhaust), drives a single shared uniform so all emissives stay coherent (FR-ENG-2/4/6) |
+| `ManipulationSystem` | Grab anchor, rotation velocity        | Applies grab deltas to `VehicleOrientation` with damping and inertia (FR-GST-3/4/12)                                                            |
+| `SpawnSystem`        | Timeline progress                     | Advances the paused GSAP timeline, drives particle and materialization uniforms (FR-SPN-1)                                                      |
 
 Controllers are constructed with a `VehicleRig` and disposed with it. They never query the GLTF by
 name at runtime — all lookup happens once, at load.
@@ -1194,7 +1194,7 @@ dependency graph acyclic, and each is enforced by lint rule rather than conventi
 | FR-SPC-*           | `perception/PalmFrameBuilder`, `models/NormalizationPass`                   |
 | FR-SPN-*           | `systems/SpawnSystem`, `animations/spawnTimeline`, `scene/SpawnParticles`   |
 | FR-SEL-*           | `systems/SelectionSystem`, `models/VehicleRig`                              |
-| FR-DOR-*           | `systems/DoorController`, `models/PivotBuilder`                             |
+| FR-DOR-*           | `systems/PanelController`, `build/splitPanels.mjs`                          |
 | FR-ENG-*           | `systems/EngineController`, `systems/AudioEngine`                           |
 | FR-WHL-*           | `systems/WheelController`                                                   |
 | FR-CAM-*           | `scene/CameraRig`, `scene/EnvironmentGroup`, `scene/Effects`                |

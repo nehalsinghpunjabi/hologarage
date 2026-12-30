@@ -88,7 +88,8 @@ describe('IntentResolver — edge detection', () => {
 describe('IntentResolver — gesture to intent mapping', () => {
   const cases: [GestureId, Intent['type'][]][] = [
     ['openPalm', ['SPAWN_VEHICLE']],
-    ['fist', ['CLOSE_ALL_DOORS']],
+    ['fist', ['DISMISS_VEHICLE']],
+    ['twoPalms', ['TOGGLE_PANELS']],
     ['thumbsUp', ['START_ENGINE']],
     ['peace', ['SET_DOOR_TARGET']],
     ['threeFingers', ['SET_DOOR_TARGET']],

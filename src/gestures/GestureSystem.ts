@@ -3,6 +3,7 @@ import type { GestureId, GestureState } from '../types/gesture';
 import type { FrameSystem } from '../types/system';
 import type { HandFrame } from '../types/tracking';
 import { GestureEvaluator } from './GestureEvaluator';
+import { TwoPalms } from './TwoPalms';
 import { activeGestureRegistry, type GestureRecognizer } from './GestureRegistry';
 
 /** Anything that can supply the current reconstructed hands — in practice `PerceptionSystem`. */
@@ -27,6 +28,7 @@ export class GestureSystem implements FrameSystem {
   readonly #recognizers: readonly GestureRecognizer[];
   readonly #evaluators: GestureEvaluator[] = [];
   readonly #wasPresent: boolean[] = [];
+  readonly #twoPalms = new TwoPalms();
 
   /**
    * The dominant hand's gesture state, mutated in place each frame.
@@ -82,6 +84,12 @@ export class GestureSystem implements FrameSystem {
       this.#wasPresent[i] = true;
 
       const state = evaluator.evaluate(hand, this.#recognizers, now);
+      /* Only ever forward in time. Each hand remembers its own last gesture, and copying whichever hand
+         is stronger right now replayed old ones each time the lead changed. */
+      if (state.lastDiscrete !== null && state.lastDiscreteAt > this.state.lastDiscreteAt) {
+        this.state.lastDiscrete = state.lastDiscrete;
+        this.state.lastDiscreteAt = state.lastDiscreteAt;
+      }
       /* The hand with the strongest active gesture drives cold state. Publishing both would
          make "current gesture" ambiguous in the HUD for no benefit at this milestone. */
       if (dominant === null || state.activeConfidence > dominant.activeConfidence) {
@@ -89,19 +97,26 @@ export class GestureSystem implements FrameSystem {
       }
     }
 
+    if (this.#twoPalms.update(this.#openness(0), this.#openness(1), now)) {
+      this.state.lastDiscrete = 'twoPalms';
+      this.state.lastDiscreteAt = now;
+    }
+
     this.#publish(dominant);
+  }
+
+  #openness(index: number): number {
+    return this.#source.hands[index]?.present === true
+      ? this.evaluatorFor(index).confidenceOf('openPalm')
+      : 0;
   }
 
   #publish(state: GestureState | null): void {
     /* Copy into the shared record rather than aliasing an evaluator's own state, which the
        evaluator will overwrite next frame. */
-    this.state.active = state?.active ?? null;
+    this.state.active = this.#twoPalms.active ? 'twoPalms' : (state?.active ?? null);
     this.state.activeConfidence = state?.activeConfidence ?? 0;
     this.state.activeMagnitude = state?.activeMagnitude ?? 0;
-    if (state !== null && state.lastDiscrete !== null) {
-      this.state.lastDiscrete = state.lastDiscrete;
-      this.state.lastDiscreteAt = state.lastDiscreteAt;
-    }
 
     const store = useAppStore.getState();
 

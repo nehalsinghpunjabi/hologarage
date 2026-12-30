@@ -11,6 +11,8 @@ export const createInteractionSlice: SliceCreator<InteractionSlice> = (set) => (
   doors: {
     doorDriver: 'closed',
     doorPassenger: 'closed',
+    hood: 'closed',
+    engineCover: 'closed',
   },
   engineRunning: false,
   wheelsSpinning: {

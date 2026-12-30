@@ -10,19 +10,19 @@ Full rationale lives in `ARCHITECTURE.md` §8; this document is the operational 
 
 **Active** — what the app listens for (`ACTIVE_GESTURES` in `config/gesture.config.ts`):
 
-| Gesture     | Kind        | Does                         | Definition                                                                             |
-| ----------- | ----------- | ---------------------------- | -------------------------------------------------------------------------------------- |
-| `openPalm`  | discrete    | Summons the car              | Four fingers extended on average, none curled. Thumb and palm direction do not matter  |
-| `pinch`     | continuous  | Holds the car while it lasts | Thumb and index tips close **with the index extended**                                 |
-| `thumbsUp`  | discrete    | Starts the engine            | Fingers curled, thumb tip clear of the index knuckle, thumb pointing up in the picture |
-| `wristRoll` | **channel** | Turns the car during a pinch | Signed angle of the knuckle line, in radians                                           |
+| Gesture     | Kind        | Does                                             | Definition                                                                                                             |
+| ----------- | ----------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `openPalm`  | discrete    | Summons the car                                  | Four fingers extended on average, none curled. Thumb and palm direction do not matter                                  |
+| `pinch`     | continuous  | Holds the car while it lasts                     | Thumb and index tips close, **index tip clear of its own knuckle**. A bent finger is fine                              |
+| `twoPalms`  | discrete    | Opens or closes the doors, hood and engine cover | Both hands an open palm at once. Not a recognizer, which sees one hand: `TwoPalms` reads both hands' `openPalm` scores |
+| `fist`      | discrete    | Puts the car away                                | Every finger curled, thumb tip tucked by the index knuckle, held for half a second                                     |
+| `thumbsUp`  | discrete    | Starts the engine                                | Fingers curled, thumb tip clear of the index knuckle, thumb pointing up in the picture                                 |
+| `wristRoll` | **channel** | Turns the car during a pinch                     | Signed angle of the knuckle line, in radians                                                                           |
 
-**Dormant** — implemented and tested, never scored. They drive doors the supplied model does not have,
-or selection this version does not use, and every active gesture is one more thing to misread:
+**Dormant** — implemented and tested, never scored. They would open single doors, or select parts, which this version does not do, and every active gesture is one more thing to misread:
 
 | Gesture        | Kind       | Definition                                                         |
 | -------------- | ---------- | ------------------------------------------------------------------ |
-| `fist`         | discrete   | Every finger curled and the thumb folded                           |
 | `peace`        | discrete   | Index and middle extended and separated; ring and pinky curled     |
 | `threeFingers` | discrete   | Index, middle and ring extended; pinky curled                      |
 | `point`        | continuous | Index extended; middle, ring and pinky curled; thumb unconstrained |
@@ -65,7 +65,7 @@ appears to work.
 exclusive **by construction**, not by arbitration: every recognizer takes the `min` of its
 required terms, and each pair disagrees on at least one term.
 
-- `fist` requires a **folded thumb**; `thumbsUp` requires an **extended** one.
+- `fist` requires the thumb tip **tucked by the index knuckle**; `thumbsUp` requires it **clear**.
 - `peace` requires a **curled ring finger**; `threeFingers` requires an **extended** one.
 
 The loser therefore collapses toward zero rather than trailing narrowly, which matters because
@@ -116,8 +116,11 @@ confidence of each gesture while you hold the pose.
 | Pose held, confidence just short      | That gesture's `detectionThreshold` in `GESTURE_PARAMS`                                       |
 | Pose held, confidence near 0          | A definition does not fit your hand: `GESTURE_GEOMETRY`. Lowering the threshold will not help |
 | Confidence fine, but it does not fire | `holdMs`, or another gesture is winning                                                       |
-| The car drops out of a pinch          | Lower `GRAB_CONFIG.release`                                                                   |
+| The car drops out of a pinch          | Lower `GRAB_CONFIG.release`, or raise `letGoMs`                                               |
 | `Hands` flickers between 0 and 1      | Light and distance, not thresholds                                                            |
+
+While the car is held, every other gesture is ignored: a hand closing into a pinch or opening out of one
+passes close to a fist and an open palm.
 
 ## Adding a gesture (FR-GST-14)
 

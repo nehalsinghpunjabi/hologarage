@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
+import { PANEL_MOTION } from '../config/vehicle.config';
 import { useServices } from '../hooks/services';
 import type { AppServices } from '../systems/services';
+import type { PanelId } from '../types/vehicle';
 import { PERF_STAGE_NAMES } from '../utils/perf';
 import { ScriptedHandSource, stepAt } from './ScriptedHandSource';
 
@@ -17,6 +19,8 @@ export default function GateSession() {
   return null;
 }
 
+const PANELS = Object.keys(PANEL_MOTION) as PanelId[];
+
 interface HeapSample {
   readonly t: number;
   readonly mb: number;
@@ -30,9 +34,13 @@ function runGate(services: AppServices): () => void {
   const checks = {
     spawned: false,
     engineRunning: false,
-    followed: false,
+    moved: false,
     rotated: false,
+    stayedPut: false,
+    opened: false,
+    closed: false,
     lossHandled: false,
+    dismissed: false,
   };
   const heap: HeapSample[] = [];
   let longTasks = 0;
@@ -49,6 +57,7 @@ function runGate(services: AppServices): () => void {
   let minX = Infinity;
   let maxX = -Infinity;
   let yawAtGrab: number | null = null;
+  let xAtRelease: number | null = null;
 
   const timer = window.setInterval(() => {
     const t = (performance.now() - started) / 1000;
@@ -57,14 +66,27 @@ function runGate(services: AppServices): () => void {
 
     if (services.spawn.complete) checks.spawned = true;
     if (services.engine.running) checks.engineRunning = true;
-    if (name === 'follow' && anchor !== null) {
+    if (name === 'grab' && anchor !== null) {
       minX = Math.min(minX, anchor.position.x);
       maxX = Math.max(maxX, anchor.position.x);
-      if (maxX - minX > 0.2) checks.followed = true;
+      if (maxX - minX > 0.2) checks.moved = true;
     }
     if (name === 'grab' && orientation !== null) {
       yawAtGrab ??= orientation.rotation.y;
       if (Math.abs(orientation.rotation.y - yawAtGrab) > 0.5) checks.rotated = true;
+    }
+    if (name === 'released' && anchor !== null && !services.anchor.grabbing) {
+      if (stepAt(t - 1).name === 'released') xAtRelease ??= anchor.position.x;
+      if (xAtRelease !== null) checks.stayedPut = Math.abs(anchor.position.x - xAtRelease) < 0.005;
+    }
+    if (name === 'opened' && PANELS.every((id) => services.panels.openingOf(id) > 0.99)) {
+      checks.opened = true;
+    }
+    if (name === 'lost' && PANELS.every((id) => services.panels.openingOf(id) < 0.01)) {
+      checks.closed = true;
+    }
+    if (name === 'dismissed' && !services.spawn.spawned && !services.engine.running) {
+      checks.dismissed = true;
     }
     if (name === 'lost' && services.tracking.hands.every((hand) => !hand.present)) {
       checks.lossHandled = true;

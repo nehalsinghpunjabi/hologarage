@@ -17,6 +17,8 @@ interface Step {
   readonly name: string;
   readonly hand: PoseSpec | null;
   readonly pinching?: boolean;
+  /** Show a second hand in the same pose. */
+  readonly both?: boolean;
 }
 
 const PINCH = pose({
@@ -28,11 +30,15 @@ const PINCH = pose({
 export const SCRIPT: readonly Step[] = [
   { at: 0, name: 'idle', hand: null },
   { at: 2, name: 'spawn', hand: POSES.openPalm },
-  { at: 5, name: 'follow', hand: POSES.openPalm },
-  { at: 20, name: 'engine', hand: POSES.thumbsUp },
-  { at: 24, name: 'grab', hand: PINCH, pinching: true },
-  { at: 42, name: 'lost', hand: null },
-  { at: 46, name: 'reacquire', hand: POSES.openPalm },
+  { at: 7, name: 'engine', hand: POSES.thumbsUp },
+  { at: 11, name: 'grab', hand: PINCH, pinching: true },
+  { at: 28, name: 'released', hand: POSES.openPalm },
+  { at: 34, name: 'open', hand: POSES.openPalm, both: true },
+  { at: 37, name: 'opened', hand: null },
+  { at: 44, name: 'close', hand: POSES.openPalm, both: true },
+  { at: 47, name: 'lost', hand: null },
+  { at: 50, name: 'dismiss', hand: POSES.fist },
+  { at: 53, name: 'dismissed', hand: null },
 ];
 
 export function stepAt(seconds: number): Step {
@@ -80,27 +86,34 @@ export class ScriptedHandSource implements HandTrackingSource {
     const landmarks = new Float32Array(size);
     const worldLandmarks = new Float32Array(size);
 
+    const count = step.hand === null ? 0 : step.both === true ? 2 : 1;
+
     if (step.hand !== null) {
       const roll = step.pinching === true ? Math.sin(seconds * 0.7) * 0.8 : 0;
       const hand = buildHand({ ...step.hand, handAngle: step.hand.handAngle + roll });
       if (step.pinching === true) withPinch(hand, 0.25);
-      worldLandmarks.set(hand.worldLandmarks);
-      landmarks.set(hand.landmarks);
-      /* A slow figure of eight across the frame. */
-      for (let i = 0; i < LANDMARK_COUNT * 3; i += 3) {
-        landmarks[i] = (landmarks[i] ?? 0) + Math.sin(seconds * 0.9) * 0.14;
-        landmarks[i + 1] = (landmarks[i + 1] ?? 0) + 0.2 + Math.sin(seconds * 1.8) * 0.06;
+      for (let h = 0; h < count; h++) {
+        const offset = h * LANDMARK_COUNT * 3;
+        worldLandmarks.set(hand.worldLandmarks, offset);
+        landmarks.set(hand.landmarks, offset);
+        /* A slow figure of eight across the frame, or two hands side by side. */
+        const x = count === 2 ? h * 0.5 - 0.25 : Math.sin(seconds * 0.9) * 0.14;
+        for (let i = offset; i < offset + LANDMARK_COUNT * 3; i += 3) {
+          landmarks[i] = (landmarks[i] ?? 0) + x;
+          landmarks[i + 1] = (landmarks[i + 1] ?? 0) + 0.2 + Math.sin(seconds * 1.8) * 0.06;
+        }
       }
     }
 
     this.#callback?.({
       timestamp,
       inferenceMs: 0,
-      handCount: step.hand === null ? 0 : 1,
+      handCount: count,
       landmarks,
       worldLandmarks,
-      handedness: step.hand === null ? [] : ['right'],
-      confidence: step.hand === null ? [] : [0.95],
+      /* The same label on both, as MediaPipe sometimes does. */
+      handedness: Array.from({ length: count }, () => 'right' as const),
+      confidence: Array.from({ length: count }, () => 0.95),
     });
   }
 }

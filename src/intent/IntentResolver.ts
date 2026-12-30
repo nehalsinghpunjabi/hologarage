@@ -33,7 +33,10 @@ export class IntentResolver {
         queue.spawnVehicle();
         break;
       case 'fist':
-        queue.closeAllDoors();
+        queue.dismissVehicle();
+        break;
+      case 'twoPalms':
+        queue.togglePanels();
         break;
       case 'thumbsUp':
         queue.startEngine();

@@ -63,8 +63,6 @@ export const TRACKING_CONFIG = {
    * the hologram eases to a neutral hover rather than vanishing.
    */
   lossGraceMs: 500 as Milliseconds,
-  /** Blend time when a hand is re-acquired, so re-entry eases rather than snaps. */
-  reacquireBlendMs: 300 as Milliseconds,
 } as const;
 
 /**

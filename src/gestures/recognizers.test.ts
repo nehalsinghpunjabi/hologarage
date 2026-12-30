@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GESTURE_PARAMS } from '../config/gesture.config';
-import type { GestureId, GestureScore } from '../types/gesture';
+import { Landmark } from '../config/tracking.config';
+import type { GestureId as AnyGestureId, GestureScore } from '../types/gesture';
 import type { ReadonlyHandFrame } from '../types/tracking';
 import {
   POSES,
@@ -33,6 +34,9 @@ import {
  */
 
 type Recognizer = (hand: ReadonlyHandFrame, out: GestureScore) => void;
+
+/** Every gesture one hand can make. */
+type GestureId = Exclude<AnyGestureId, 'twoPalms'>;
 
 const RECOGNIZERS: Record<GestureId, Recognizer> = {
   openPalm,
@@ -420,5 +424,35 @@ describe('recognizers — purity', () => {
         expect(value).toBeLessThanOrEqual(1);
       }
     }
+  });
+});
+
+/* --- Pinching the way people do ------------------------------------------------------------- */
+
+describe('recognizers — pinch on a relaxed hand', () => {
+  const relaxed = pose({
+    fingers: { index: 0.2, middle: 0.2, ring: 0.1, pinky: 0.1 },
+    thumb: 0.8,
+    thumbAngle: 0,
+  });
+
+  it('takes hold with a bent index finger', () => {
+    expect(confidenceOf('pinch', withPinch(buildHand(relaxed), 0.35))).toBeGreaterThanOrEqual(
+      GESTURE_PARAMS.pinch.detectionThreshold,
+    );
+  });
+
+  it('is not undone by a centimetre and a half of error in depth', () => {
+    const hand = withPinch(buildHand(relaxed), 0.4);
+    hand.worldLandmarks[Landmark.ThumbTip * 3 + 2]! += 0.015;
+    expect(confidenceOf('pinch', hand)).toBeGreaterThanOrEqual(
+      GESTURE_PARAMS.pinch.detectionThreshold,
+    );
+  });
+
+  it('is not a fist', () => {
+    expect(confidenceOf('fist', withPinch(buildHand(relaxed), 0.3))).toBeLessThan(
+      GESTURE_PARAMS.fist.detectionThreshold,
+    );
   });
 });

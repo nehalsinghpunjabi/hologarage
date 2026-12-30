@@ -30,19 +30,32 @@ export const GESTURE_PARAMS: Readonly<Record<GestureId, GestureParams>> = {
     cooldownMs: 1500,
   },
 
+  /* Slightly easier per hand than one palm, because it needs both at once, and held longer. */
+  twoPalms: {
+    ...DEFAULT_PARAMS,
+    detectionThreshold: 0.45,
+    releaseThreshold: 0.3,
+    holdMs: 350,
+  },
+
   /* Pinch is continuous and drives direct manipulation, so it must engage immediately —
      a hold window here would feel like the grab was ignored. */
-  pinch: { ...DEFAULT_PARAMS, detectionThreshold: 0.6, releaseThreshold: 0.4, holdMs: 0 },
+  pinch: { ...DEFAULT_PARAMS, detectionThreshold: 0.55, releaseThreshold: 0.3, holdMs: 0 },
 
-  fist: DEFAULT_PARAMS,
+  /* Puts the car away, so it has to be meant. Hands pass through a fist on the way to other poses, a
+     thumbs-up above all, but not for half a second. */
+  fist: {
+    ...DEFAULT_PARAMS,
+    detectionThreshold: 0.6,
+    releaseThreshold: 0.45,
+    holdMs: 500,
+    cooldownMs: 1500,
+  },
   peace: DEFAULT_PARAMS,
   threeFingers: DEFAULT_PARAMS,
 
-  /* The 0.75 bar existed because `fist` is one folded thumb away from a thumbs-up and firing the
-     wrong one closed the doors. `fist` is no longer in `ACTIVE_GESTURES`, so that confusion pair
-     cannot occur and the bar was buying nothing but rejections. Confirmation moves to the hold
-     window, which is the right instrument for "did they mean it" — a generous threshold plus
-     temporal confirmation, exactly as a deliberate one-off action wants. */
+  /* A generous threshold plus a hold: the hold is the right instrument for "did they mean it". What
+     keeps it apart from `fist` is where the thumb is, not how high this bar sits. */
   thumbsUp: {
     ...DEFAULT_PARAMS,
     detectionThreshold: 0.6,
@@ -68,18 +81,23 @@ export const GESTURE_PARAMS: Readonly<Record<GestureId, GestureParams>> = {
 export const GESTURE_GEOMETRY = {
   /** Thumb-tip to index-tip distance at which pinch strength reaches 1.0. */
   pinchClosed: 0.35,
+  /**
+   * How much depth counts toward that distance. MediaPipe guesses depth from one picture and is
+   * centimetres out on fingertips, enough on its own to turn a closed pinch into an open one.
+   */
+  pinchDepthWeight: 0.4,
   /** Distance at which pinch strength falls to 0. */
-  pinchOpen: 0.95,
+  pinchOpen: 0.85,
 
   /**
-   * Minimum index extension for a pinch to count.
+   * How far the index tip must be from its own knuckle, in palm spans, for a pinch to count.
    *
-   * Proximity alone is not a pinch. On a thumbs-up the curled index fingertip sits close to the
-   * extended thumb tip, scoring a full-strength pinch — and because pinch is level-driven, it
-   * suppressed the discrete thumbs-up entirely. A real pinch has the index out and curved toward
-   * the thumb.
+   * Proximity alone is not a pinch: on a fist or a thumbs-up the folded index tip sits right by the
+   * thumb. Folded, it is 0.25–0.55 spans from its knuckle. Pinching it is further, but often not by
+   * much, because people pinch with a bent finger; the previous bar of about 0.7 turned those away.
    */
-  pinchIndexExtension: 0.35,
+  pinchIndexFolded: 0.5,
+  pinchIndexOut: 0.64,
 
   /** A fingertip further than this from its MCP joint counts as extended. */
   fingerExtended: 1.15,
@@ -144,30 +162,37 @@ export const GESTURE_GEOMETRY = {
  * Pinch takes hold of the vehicle, hand movement carries it and wrist roll turns it.
  */
 export const GRAB_CONFIG = {
-  /** Pinch confidence that takes hold. Above `pinch`'s own detection bar, so a grab is decisive. */
-  engage: 0.62,
+  /** Pinch confidence that takes hold. */
+  engage: 0.55,
   /** Confidence that lets go. The gap is what stops a grab flickering at the boundary. */
-  release: 0.38,
-
+  release: 0.25,
   /**
-   * Follow stiffness while free, and while held.
-   *
-   * Free, the vehicle trails the hand loosely — it is *accompanying* the user, not welded to
-   * them, which is what keeps an imprecise palm pose from feeling like a tracking failure. Held,
-   * it tightens so the object goes where it is put and the grab reads as direct contact.
+   * How long the pinch must look open, or the hand be missing, before the car is dropped. Tracking
+   * loses fast-moving fingers for a few frames at a time, and moving fast is when dropping it is worst.
    */
-  followLambda: 6,
-  grabLambda: 16,
+  letGoMs: 180,
+  lostHandMs: 500,
 
-  /** Radians of vehicle yaw per radian of wrist roll. */
-  rotationGain: 1.6,
+  /** Car movement per hand movement. Above 1 so the whole view is reachable without stretching. */
+  moveGain: 1.5,
+  /** How closely the car keeps up with the hand: higher is tighter. */
+  grabLambda: 18,
+
+  /** Radians of vehicle yaw per radian of wrist roll. A wrist manages about a third of a turn. */
+  rotationGain: 2.4,
   /** Yaw damping. Lower is heavier; this is what keeps landmark jitter out of the rotation. */
   rotationLambda: 12,
   /**
-   * Wrist-roll delta per frame beyond which the sample is discarded as a tracking glitch. Any
-   * genuine wrist motion is far below this.
+   * Roll ignored after taking hold. An arm moving sideways tilts the hand a little; without this,
+   * every move also turned the car.
    */
+  rotationSlack: 0.16,
+  /** Roll per frame beyond which the sample is discarded as a tracking glitch. */
   maxRollDelta: 1.0,
+
+  /** The car grows by this much while held, so it is plain that the pinch took. */
+  heldScale: 1.06,
+  heldScaleLambda: 14,
 } as const;
 
 /** Interaction timings that belong to gestures rather than to any one recognizer. */
@@ -189,19 +214,17 @@ export const GESTURE_TIMING = {
  * data change rather than a code deletion precisely so the full set can come back by editing one
  * line.
  *
- * Why these four:
- *
- * - `openPalm`, `thumbsUp`, `pinch` are the demo's entire interaction model.
- * - `wristRoll` is a **channel**, not a competitor: it never wins arbitration, and the grab needs
- *   it to rotate the vehicle.
- *
- * `point` is deliberately excluded even though it works. It is continuous, like `pinch`, and both
- * score on an extended index finger — a hand mid-way into a pinch passes through a pose that
- * `point` also claims. Selection is not part of this interaction model, so keeping `point` active
- * would risk the one gesture the demo depends on to buy a feature nothing uses. `fist`, `peace`
- * and `threeFingers` drive door behaviour the supplied asset cannot perform at all.
+ * `wristRoll` is a **channel**, not a competitor: it never wins arbitration. `point` is excluded even
+ * though it works, because a hand on its way into a pinch passes through a pose that `point` also claims.
+ * `twoPalms` is not listed because no single hand can make it; `GestureSystem` handles it.
  */
-export const ACTIVE_GESTURES: readonly GestureId[] = ['openPalm', 'thumbsUp', 'pinch', 'wristRoll'];
+export const ACTIVE_GESTURES: readonly GestureId[] = [
+  'openPalm',
+  'thumbsUp',
+  'pinch',
+  'fist',
+  'wristRoll',
+];
 
 /** Deterministic tie-break order. Earlier wins equal confidence; this is policy, never mount order. */
 export const GESTURE_PRIORITY: readonly GestureId[] = [
@@ -209,6 +232,7 @@ export const GESTURE_PRIORITY: readonly GestureId[] = [
   'thumbsUp',
   'peace',
   'threeFingers',
+  'twoPalms',
   'openPalm',
   'pinch',
   'point',

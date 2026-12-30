@@ -6,7 +6,7 @@ import {
   type Metric,
   type MetricProvider,
 } from '../utils/metrics';
-import type { DoorController } from './DoorController';
+import type { PanelController } from './PanelController';
 import type { EngineController } from './EngineController';
 import type { SelectionSystem } from './SelectionSystem';
 import type { SpawnSystem } from './SpawnSystem';
@@ -20,13 +20,13 @@ import type { WheelController } from './WheelController';
  * whole vehicle subsystem without a single edit — and without `ui/` acquiring an import path into
  * `models/`, which the layer graph forbids.
  *
- * Unavailable features report *why*, naming the asset. A reader seeing "doors — unavailable"
+ * Unavailable features report *why*, naming the asset. A reader seeing "panels — unavailable"
  * learns nothing; "unavailable: asset has no door geometry" tells them where to look.
  */
 export function createVehicleMetricProvider(
   vehicle: VehicleRuntime,
   spawn: SpawnSystem,
-  doors: DoorController,
+  panels: PanelController,
   engine: EngineController,
   wheels: WheelController,
   selection: SelectionSystem,
@@ -99,13 +99,13 @@ export function createVehicleMetricProvider(
           detail: `intensity ${engine.intensity.toFixed(2)}`,
         },
         {
-          id: 'doors',
-          label: 'Doors',
-          value: doors.available ? 'available' : 'unavailable',
-          status: doors.available ? 'ok' : 'neutral',
-          detail: doors.available
-            ? `driver ${doors.openingOf('doorDriver').toFixed(2)} · passenger ${doors.openingOf('doorPassenger').toFixed(2)}`
-            : 'asset has no separated door geometry',
+          id: 'panels',
+          label: 'Doors, hood, engine cover',
+          value: panels.available ? 'available' : 'unavailable',
+          status: panels.available ? 'ok' : 'neutral',
+          detail: panels.available
+            ? `driver ${panels.openingOf('doorDriver').toFixed(2)} · passenger ${panels.openingOf('doorPassenger').toFixed(2)} · hood ${panels.openingOf('hood').toFixed(2)} · engine ${panels.openingOf('engineCover').toFixed(2)}`
+            : 'the asset has not been through build/splitPanels.mjs',
         },
         {
           id: 'wheels',

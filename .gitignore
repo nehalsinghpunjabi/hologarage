@@ -46,3 +46,4 @@ desktop.ini
 
 # Large vendored binaries are committed deliberately (OD-2); nothing here excludes
 # public/models. If that changes, note it in KNOWN_LIMITATIONS.md.
+build/*.glb

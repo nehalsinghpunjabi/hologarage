@@ -4,6 +4,10 @@ import { distance, readLandmark } from '../utils/vec3';
 import type { TrackingSample } from './contracts';
 
 const COMPONENTS = LANDMARK_COUNT * 3;
+
+/** In fractions of the frame. A hand further than this from where one was is a different hand. */
+const EMPTY_SLOT_COST = 0.3;
+const LABEL_COST = 0.05;
 const scratchA = { x: 0, y: 0, z: 0 };
 const scratchB = { x: 0, y: 0, z: 0 };
 function frame(handedness: Handedness): HandFrame {
@@ -38,9 +42,9 @@ export class SampleBuffer {
   readonly #present = [false, false];
   readonly frames = [frame('left'), frame('right')];
   push(sample: TrackingSample): void {
-    for (let h = 0; h < 2; h++) {
-      const found = sample.handedness.indexOf(h === 0 ? 'left' : 'right');
-      if (found < 0) continue;
+    const swapped = this.#swapped(sample);
+    for (let found = 0; found < Math.min(sample.handedness.length, 2); found++) {
+      const h = (found === 0) === swapped ? 1 : 0;
       const offset = found * COMPONENTS;
       const landmarks = sample.landmarks.subarray(offset, offset + COMPONENTS);
       const world = sample.worldLandmarks.subarray(offset, offset + COMPONENTS);
@@ -52,6 +56,7 @@ export class SampleBuffer {
         this.#current[h]!.set(landmarks);
         this.#currentWorld[h]!.set(world);
         this.#time[h] = sample.timestamp - 1;
+        this.frames[h]!.handedness = sample.handedness[found]!;
       }
       this.#previous[h]!.set(this.#current[h]!);
       this.#previousWorld[h]!.set(this.#currentWorld[h]!);
@@ -62,6 +67,37 @@ export class SampleBuffer {
       this.#confidence[h] = sample.confidence[found] ?? 0;
       this.#present[h] = true;
     }
+  }
+  /**
+   * Whether the sample's first hand belongs in slot 1 rather than slot 0.
+   *
+   * Hands are followed by where they are, and the left/right label only breaks ties. Filing them by label
+   * lost a hand whenever MediaPipe called both of them "left", and dropped whatever a hand was holding
+   * whenever its label flickered.
+   */
+  #swapped(sample: TrackingSample): boolean {
+    let straight = 0;
+    let crossed = 0;
+    for (let found = 0; found < Math.min(sample.handedness.length, 2); found++) {
+      straight += this.#cost(sample, found, found);
+      crossed += this.#cost(sample, found, 1 - found);
+    }
+    return crossed < straight;
+  }
+
+  #cost(sample: TrackingSample, found: number, slot: number): number {
+    const mislabelled =
+      sample.handedness[found] === (slot === 0 ? 'left' : 'right') ? 0 : LABEL_COST;
+    if (sample.timestamp - this.#time[slot]! > TRACKING_CONFIG.handExpiryMs) {
+      return EMPTY_SLOT_COST + mislabelled;
+    }
+    /* Landmark 0 is the wrist, the steadiest point on the hand. */
+    const at = found * COMPONENTS;
+    const last = this.#current[slot]!;
+    return (
+      Math.hypot(sample.landmarks[at]! - last[0]!, sample.landmarks[at + 1]! - last[1]!) +
+      mislabelled
+    );
   }
   reconstruct(now: number, policy: TemporalPolicy = 'interpolate'): readonly HandFrame[] {
     for (let h = 0; h < 2; h++) {

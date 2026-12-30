@@ -1,5 +1,6 @@
-import type { PartId } from '../types/vehicle';
-import type { Metres } from '../types/units';
+import type { Vec3Like } from '../types/math';
+import type { PanelId, PartId } from '../types/vehicle';
+import type { Metres, Milliseconds, Normalized, Radians } from '../types/units';
 
 /**
  * The vehicle asset contract (spec §9).
@@ -39,6 +40,9 @@ export const PART_PATTERNS: readonly (readonly [PartId, RegExp])[] = [
   ['doorDriver', /^doordriver$|door.*(driver|left|l)$|(driver|left).*door$/i],
   ['doorPassenger', /^doorpassenger$|door.*(passenger|right|r)$|(passenger|right).*door$/i],
 
+  ['hood', /^hood$|^bonnet$|front[._-]?clam/i],
+  ['engineCover', /^enginecover$|engine[._-]?(cover|lid|hood)|rear[._-]?clam/i],
+
   ['steeringWheel', /^steeringwheel$|steering[._-]?wheel/i],
   ['headlights', /^headlights?$|head[._-]?lamp/i],
   ['brakeLights', /^brakelights?$|tail[._-]?(light|lamp)/i],
@@ -67,9 +71,9 @@ export const FEATURE_REQUIREMENTS: readonly {
   readonly reason: string;
 }[] = [
   {
-    feature: 'Door interaction',
-    parts: ['doorDriver', 'doorPassenger'],
-    reason: 'the asset has no separated door geometry',
+    feature: 'Opening panels',
+    parts: ['doorDriver', 'doorPassenger', 'hood', 'engineCover'],
+    reason: 'the asset has not been through build/splitPanels.mjs',
   },
   {
     feature: 'Steering-wheel animation',
@@ -115,6 +119,43 @@ export const VEHICLE_TRANSFORM: VehicleTransformConfig = {
   groundToOrigin: true,
   displayYaw: -0.65,
   displayPitch: 0.16,
+};
+
+export interface PanelMotion {
+  /** How far the panel moves outward, in car lengths, before it is fully clear. */
+  readonly slide: Vec3Like;
+  /** The fraction of the opening by which the slide is done. */
+  readonly slideBy: Normalized;
+  /** Turn about the car's left-right axis. Positive tips the front down. */
+  readonly turn: Radians;
+  readonly stiffness: number;
+  /** Wait before moving when everything opens together. */
+  readonly delayMs: Milliseconds;
+}
+
+const NO_SLIDE = { x: 0, y: 0, z: 0 };
+
+/**
+ * How each panel opens, following the real car: the doors move out and then swing upright around their
+ * front corner, and the two halves of the body tip away from the cabin.
+ */
+export const PANEL_MOTION: Readonly<Record<PanelId, PanelMotion>> = {
+  doorDriver: {
+    slide: { x: 0.07, y: 0.005, z: 0.014 },
+    slideBy: 0.35,
+    turn: 1.36,
+    stiffness: 4.2,
+    delayMs: 0,
+  },
+  doorPassenger: {
+    slide: { x: -0.07, y: 0.005, z: 0.014 },
+    slideBy: 0.35,
+    turn: 1.36,
+    stiffness: 4.2,
+    delayMs: 0,
+  },
+  engineCover: { slide: NO_SLIDE, slideBy: 1, turn: -0.8, stiffness: 3.6, delayMs: 250 },
+  hood: { slide: NO_SLIDE, slideBy: 1, turn: 0.8, stiffness: 3.6, delayMs: 450 },
 };
 
 /**

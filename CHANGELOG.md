@@ -5,6 +5,30 @@ raised or resolved (PERFORMANCE_BUDGET.md §16.2).
 
 ---
 
+## Pinch that works, panels that open, and a fist to put the car away
+
+The first live webcam session: spawning, engine and idle worked well; pinching and moving did not.
+
+**Why the pinch was hard to use**, and what changed:
+
+- Only the first hand seen could hold the car. Either can now.
+- The car followed the open hand anyway, so it could not be put down and pinching changed little. It now
+  stays where it is until a pinch moves it.
+- A pinch with a bent index finger, which is how people pinch, was rejected as a fist.
+- Fingertip depth, which MediaPipe guesses, counted fully towards the gap. It now counts for less than half.
+- One bad frame dropped the car. A hold now survives 180 ms of looking open and 500 ms of a missing hand.
+- Hands were told apart by MediaPipe's left/right label. When the label flickered, the car was dropped; when
+  both hands got the same one, the second hand vanished. Hands are now followed by position.
+
+**New:** two open palms open or close the doors, hood and engine cover. A fist held for half a second
+dissolves the car and stops the engine.
+
+**Mistake worth not repeating.** Earlier milestones declared doors impossible with this model, and the
+documents repeated it as a fact about the asset. The evidence that they could be separated was already in
+ASSET_VALIDATION.md. Before writing "the asset cannot", try it and look at a render.
+
+---
+
 ## Engine sound and spawn particles
 
 **Sound**, all synthesized (`systems/AudioSystem.ts`): a cue for the spawn, then starter motor, rev and

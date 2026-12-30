@@ -19,7 +19,7 @@ import { SpawnSystem } from './SpawnSystem';
 import { HologramAnchorSystem } from './HologramAnchorSystem';
 import { SelectionSystem } from './SelectionSystem';
 import { AudioSystem } from './AudioSystem';
-import { DoorController } from './DoorController';
+import { PanelController } from './PanelController';
 import { EngineController } from './EngineController';
 import { WheelController } from './WheelController';
 import { createIntentDispatcher } from './IntentDispatcher';
@@ -71,8 +71,9 @@ export interface AppServices {
   /** The scene camera and feed shape, for mapping webcam pixels into the scene. */
   readonly stage: Stage;
   readonly spawn: SpawnSystem;
+  readonly anchor: HologramAnchorSystem;
   readonly selection: SelectionSystem;
-  readonly doors: DoorController;
+  readonly panels: PanelController;
   readonly engine: EngineController;
   readonly wheels: WheelController;
   dispose: () => void;
@@ -110,9 +111,9 @@ export function createAppServices(): AppServices {
   }, 'vehicleRuntime');
 
   const spawn = new SpawnSystem(vehicle, vehicleNodes);
-  const anchor = new HologramAnchorSystem(tracking, vehicleNodes, gestures, stage);
+  const anchor = new HologramAnchorSystem(tracking, vehicleNodes, gestures, stage, spawn);
   const selection = new SelectionSystem(tracking, vehicle, gestures, stage);
-  const doors = new DoorController(vehicle);
+  const panels = new PanelController(vehicle);
   const engine = new EngineController(vehicle, vehicleNodes);
   const wheels = new WheelController(vehicle, engine);
 
@@ -122,7 +123,7 @@ export function createAppServices(): AppServices {
   disposal.addFn(orchestrator.register(spawn), 'spawnSystemFrame');
   disposal.addFn(orchestrator.register(anchor), 'hologramAnchor');
   disposal.addFn(orchestrator.register(selection), 'selectionSystem');
-  disposal.addFn(orchestrator.register(doors), 'doorController');
+  disposal.addFn(orchestrator.register(panels), 'panelController');
   disposal.addFn(orchestrator.register(engine), 'engineController');
   disposal.addFn(orchestrator.register(wheels), 'wheelController');
 
@@ -133,11 +134,13 @@ export function createAppServices(): AppServices {
   disposal.addFn(orchestrator.register(audio), 'audioSystemFrame');
 
   disposal.addFn(
-    intents.subscribe(createIntentDispatcher({ spawn, doors, engine, wheels, selection })),
+    intents.subscribe(createIntentDispatcher({ spawn, anchor, panels, engine, wheels, selection })),
     'intentDispatcher',
   );
   disposal.addFn(
-    metrics.register(createVehicleMetricProvider(vehicle, spawn, doors, engine, wheels, selection)),
+    metrics.register(
+      createVehicleMetricProvider(vehicle, spawn, panels, engine, wheels, selection),
+    ),
     'vehicleMetrics',
   );
 
@@ -185,8 +188,9 @@ export function createAppServices(): AppServices {
     vehicleNodes,
     stage,
     spawn,
+    anchor,
     selection,
-    doors,
+    panels,
     engine,
     wheels,
     dispose: () => {

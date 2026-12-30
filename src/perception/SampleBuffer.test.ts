@@ -36,7 +36,8 @@ describe('SampleBuffer', () => {
     const buffer = new SampleBuffer();
     buffer.push(sample(1000, 0.5, ['left']));
     for (let t = 1033; t < 1400; t += 33) buffer.push(sample(t, 0.5, ['right']));
-    expect(presence(buffer, 1400)).toEqual([false, true]);
+    /* Still one hand, and still the same one. */
+    expect(presence(buffer, 1400)).toEqual([true, false]);
   });
 
   it('starts a new hand where it is, not sweeping in from the origin', () => {
@@ -47,8 +48,30 @@ describe('SampleBuffer', () => {
 
   it('interpolates between the last two samples', () => {
     const buffer = new SampleBuffer();
-    buffer.push(sample(1000, 0, ['right']));
-    buffer.push(sample(1040, 1, ['right']));
+    buffer.push(sample(1000, 0.4, ['right']));
+    buffer.push(sample(1040, 0.6, ['right']));
     expect(buffer.reconstruct(1060)[1]!.landmarks[0]).toBeCloseTo(0.5, 5);
+  });
+
+  /** Two hands at different places in the frame. */
+  function pair(timestamp: number, first: number, second: number, labels: Handedness[]) {
+    const both = sample(timestamp, first, labels);
+    both.landmarks.fill(second, LANDMARK_COUNT * 3);
+    return both;
+  }
+
+  it('keeps both hands when they are given the same label', () => {
+    const buffer = new SampleBuffer();
+    buffer.push(pair(1000, 0.2, 0.8, ['left', 'left']));
+    expect(presence(buffer, 1000)).toEqual([true, true]);
+  });
+
+  it('knows which hand is which when they are reported in the other order', () => {
+    const buffer = new SampleBuffer();
+    buffer.push(pair(1000, 0.2, 0.8, ['left', 'right']));
+    buffer.push(pair(1033, 0.8, 0.2, ['left', 'right']));
+    const [left, right] = buffer.reconstruct(1100);
+    expect(left!.landmarks[0]).toBeCloseTo(0.2, 5);
+    expect(right!.landmarks[0]).toBeCloseTo(0.8, 5);
   });
 });

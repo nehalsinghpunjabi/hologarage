@@ -22,14 +22,15 @@ interface Entry {
 const ENTRIES = (
   [
     { id: 'openPalm', glyph: '🖐', label: 'Open palm', action: 'Summon the car' },
-    { id: 'pinch', glyph: '🤏', label: 'Pinch', action: 'Hold it, twist to turn' },
+    { id: 'pinch', glyph: '🤏', label: 'Pinch', action: 'Drag to move, twist to turn' },
     { id: 'thumbsUp', glyph: '👍', label: 'Thumbs up', action: 'Start the engine' },
+    { id: 'twoPalms', glyph: '🙌', label: 'Two palms', action: 'Open or close everything' },
+    { id: 'fist', glyph: '✊', label: 'Hold a fist', action: 'Put the car away' },
     { id: 'point', glyph: '☝', label: 'Point', action: 'Hover & select' },
     { id: 'peace', glyph: '✌', label: 'Peace', action: 'Passenger door' },
     { id: 'threeFingers', glyph: '🤟', label: 'Three fingers', action: 'Driver door' },
-    { id: 'fist', glyph: '✊', label: 'Fist', action: 'Close doors' },
   ] satisfies Entry[]
-).filter((entry) => ACTIVE_GESTURES.includes(entry.id));
+).filter((entry) => entry.id === 'twoPalms' || ACTIVE_GESTURES.includes(entry.id));
 
 export function GestureCheatSheet() {
   const active = useAppStore((state) => state.activeContinuous);

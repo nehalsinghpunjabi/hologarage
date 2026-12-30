@@ -6,8 +6,8 @@ import type { QualityTier } from '../types/quality';
 import type { ConfidenceBand, TrackingStatus } from '../types/tracking';
 import type { Hertz, Milliseconds, Normalized } from '../types/units';
 import type {
-  DoorId,
   DoorState,
+  PanelId,
   PartId,
   VehicleStatus,
   VehicleValidationSummary,
@@ -80,10 +80,10 @@ export interface VehicleSlice {
 }
 
 export interface InteractionSlice {
-  readonly doors: Readonly<Record<DoorId, DoorState>>;
+  readonly doors: Readonly<Record<PanelId, DoorState>>;
   readonly engineRunning: boolean;
   readonly wheelsSpinning: Readonly<Record<WheelId, boolean>>;
-  setDoorState: (door: DoorId, state: DoorState) => void;
+  setDoorState: (door: PanelId, state: DoorState) => void;
   setEngineRunning: (running: boolean) => void;
   setWheelSpinning: (wheel: WheelId, spinning: boolean) => void;
 }

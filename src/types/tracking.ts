@@ -54,7 +54,8 @@ export interface PalmFrame {
  * worth of data is two contiguous allocations made once, not 21 objects made per sample.
  */
 export interface HandFrame {
-  readonly handedness: Handedness;
+  /** As labelled when the hand appeared. Not a stable identity: two hands can carry the same label. */
+  handedness: Handedness;
   /** False when this hand is not currently tracked; consumers must check before reading. */
   present: boolean;
   /** Detection confidence in [0, 1]; decays to zero across the tracking-loss grace window. */

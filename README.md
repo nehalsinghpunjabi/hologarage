@@ -1,18 +1,19 @@
 # HoloGarage
 
-Hold your open palm up to the webcam and a holographic Koenigsegg Agera RS materializes above it. Move
-your hand and it follows. No keyboard, mouse or controller.
+Hold your open palm up to the webcam and a holographic Koenigsegg Agera RS materializes above it. Pinch
+to pick it up and move it. No keyboard, mouse or controller.
 
-| Do this          | And                                                              |
-| ---------------- | ---------------------------------------------------------------- |
-| 🖐 **Open palm** | the car appears                                                  |
-| 🤏 **Pinch**     | you are holding it: move to move it, twist your wrist to turn it |
-| 👍 **Thumbs up** | the engine starts                                                |
+| Do this               | And                                                              |
+| --------------------- | ---------------------------------------------------------------- |
+| 🖐 **Open palm**      | the car appears                                                  |
+| 🤏 **Pinch**          | you are holding it: drag to move it, twist your wrist to turn it |
+| 👍 **Thumbs up**      | the engine starts                                                |
+| 🙌 **Two open palms** | doors, hood and engine cover open; again to close them           |
+| ✊ **Hold a fist**    | the car goes away                                                |
 
 Browser only. No backend. The video never leaves your device.
 
-**Status:** all 16 milestones are closed, with some features waived rather than built, doors
-among them. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) lists every one. The
+**Status:** all 16 milestones are closed, with some features waived rather than built. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) lists every one. The
 gestures work on photographs of real hands; they have not yet been measured on a live webcam.
 
 ---
@@ -93,8 +94,8 @@ Parts are matched by configurable name patterns. Only the body is required; ever
 just the feature that needs it, reported in the validation summary rather than thrown.
 
 Parts the asset does not provide disable exactly their own feature and report why. The supplied
-Agera merges its doors, steering wheel and exhaust into larger meshes, so those features are off —
-an asset limitation, not a software one.
+Agera merges its steering wheel and exhaust into larger meshes, so those features are off. Its doors, hood and
+engine cover were merged too; `build/splitPanels.mjs` separated them.
 
 ## Documentation
 
